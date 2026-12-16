@@ -1,0 +1,89 @@
+# 一起開發 SoCollab
+
+<p><b>繁體中文</b> | <a href="CONTRIBUTING.en.md">English</a></p>
+
+謝謝你願意一起來做！這份文件說明怎麼在自己的電腦把 SoCollab 跑起來、怎麼測試、怎麼送 PR。看不懂或卡住了，直接開一個 [Issue](https://github.com/EricChung24/socollab/issues) 問就好。
+
+參與這個專案，請一起遵守[社群守則](CODE_OF_CONDUCT.md)。
+
+## 可以幫忙的地方
+
+- **回報問題**：用「回報問題」範本開 Issue，附上作業系統（Windows / Mac / Linux）、`node --version`、`node collab.mjs doctor` 的結果。
+- **提想法**：用「新功能建議」範本開 Issue。
+- **改文件**：README 的錯字、說不清楚的地方，都歡迎直接送 PR。改了一種語言的 README，請一起改另一種（`README.md` 中文、`README.en.md` 英文）；不會的話在 PR 裡說一聲，會有人幫忙。
+- **寫程式**：看 Issues 裡標了 `good first issue` 或 `help wanted` 的，或先開 Issue 說你想做什麼。
+
+特別歡迎：在真的 Windows、Mac 上試用的回報（我們目前大多在 Linux 上用假的 AI 測）。
+
+## 在自己的電腦跑起來
+
+需要 **Node.js 20 以上**。這個專案**沒有任何相依套件**，不用 `npm install`。
+
+```bash
+git clone https://github.com/EricChung24/socollab.git
+cd socollab
+node collab.mjs doctor      # 健檢
+node collab.mjs ui          # 打開啟動頁
+```
+
+開發和測試**不需要登入 Claude Code 或 Codex、也不花額度**：測試用的是內建的假 AI（`--mock`，只給開發和自動測試用，畫面上沒有這個選項）。
+
+```bash
+node collab.mjs --mock --auto-close --claude-workers 1 --codex-workers 2 -w /tmp/try "做一個 hello 網頁"
+```
+
+想從啟動頁按「開始」也跑假 AI：啟動前設定環境變數 `COLLAB_TEST_MOCK=1`，再送 `mock: true`（自動測試在用的做法）。
+
+## 測試
+
+送 PR 前請至少跑這兩個：
+
+```bash
+npm test                      # 等於下面兩行
+node scripts/test-smoke.mjs   # 需求案號、子代理、驗收、PDF 報告
+node scripts/test-stop.mjs    # 緊急停止和冷卻真的會關掉整串程式
+```
+
+另外：
+
+- 改了 `.mjs` 檔，先跑 `node --check 檔名` 確定沒有語法錯誤。
+- 改了啟動頁或儀表板：用 `node collab.mjs ui` 實際點一次；動態效果請也在「動態：關」和系統「減少動態效果」下看一次。
+- 改了 PDF 報告：打開 `.collab/reports/` 裡的 PDF，看每一頁的排版、中文字有沒有變成方框。
+- 改了展示頁會用到的東西：`node scripts/build-pages.mjs` 重新產生 `docs/`，再把 `docs/index.html` 複製成 `dashboard-preview.html`。
+
+## 分支和 PR 的流程
+
+1. Fork 這個專案（或有權限的話直接開分支），從最新的 `main` 開一個分支，名字寫清楚要做什麼，例如 `fix/windows-stop`、`feat/pdf-cover`。
+2. 一個 PR 做一件事，改動小一點比較好審。
+3. PR 說明照範本寫：**改之前**、**改之後**、怎麼做的、怎麼測的。
+4. 有對應的 Issue 就寫 `Closes #12`。
+5. 有人審過、測試都過了才合併。
+
+## 需求案號（A01、A02…）
+
+SoCollab 的每一項需求都有固定的案號，AI 和人都靠它對齊：
+
+- 格式：一個大寫英文字母加兩位數字，例如 `A01`、`A02`、`B01`。同一類需求用同一個字母。
+- **已經有的號碼不改、不重排**，新的需求接在最後（A07、A08…）。刪掉的號碼也不要再拿來用。
+- 規格書、任務清單、子代理分工、審查意見、PM 的說明、PDF 的需求追溯表都用同一個號碼。
+- 寫 Issue、PR、commit 訊息時，跟需求有關的也請帶上案號，例如 `A03：改成藍色主題`。
+
+## 程式風格
+
+- **不加相依套件**。要用的功能請用 Node 內建的模組自己寫（這是 SoCollab 可以「解壓縮就能用」的原因）。
+- ES modules（`.mjs`），兩個空格縮排，字串用雙引號，敘述結尾加分號。
+- 給使用者看的文字用**繁體中文、白話**，不要用術語；程式碼註解也盡量用中文寫「為什麼」。
+- 啟動頁和儀表板的頁面寫在 `String.raw` 樣板裡：頁面裡的 JavaScript 不要用反引號和 `${`（除非你是故意要把伺服器端的值放進去）。
+- 動態效果只動 `transform` 和 `opacity`，並且在 `body.still`（動態關掉）和 `prefers-reduced-motion` 時要停。
+- 啟動頁和儀表板只開在 `127.0.0.1`，網址要帶通行碼；新加的 API 也要檢查通行碼（字型這種公開檔案除外）。
+- 角色（小章魚、小雲朵）是原創的像素圖，請不要放進任何公司的官方 logo 或吉祥物。
+
+## 安全：不要放任何祕密
+
+- **不要把金鑰、密碼、token、登入憑證放進程式、測試、Issue、PR 或截圖。** SoCollab 本身也不碰密碼，登入交給 `claude`、`codex` 自己。
+- `.env`、私鑰、雲端帳號設定都不要 commit。
+- 發現安全問題，請不要開公開的 Issue：開一個只寫「有安全問題需要私下聯絡」的 Issue（不寫細節），我們會跟你約私下的聯絡方式。
+
+## 授權
+
+送出的貢獻會以 [MIT 授權](LICENSE) 釋出。SoCollab 的名稱和 logo（`assets/`）是專案擁有者的品牌，不在 MIT 授權範圍內；粉圓體字型是 SIL OFL 1.1（見 `fonts/OFL.txt`）。
