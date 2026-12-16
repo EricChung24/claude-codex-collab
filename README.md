@@ -38,7 +38,17 @@
 
 **角色長相跟著 AI 走，不跟著職位走**：哪個位置用 Claude，那裡就是**橘色小章魚**；用 Codex 就是**小雲朵**，用 Gemini 就是**紫色小星星**（都是自己畫的原創角色）。所以有時會出現兩隻小章魚或兩朵小雲，畫面上會標 1號、2號，左邊永遠是「規劃・審查」，右邊永遠是「實作」。某一位沒額度、換另一個 AI 接手時，那個位置的角色會轉一圈「噗」地變身。
 
-## 這一版多了什麼（v0.11.1）
+## 這一版多了什麼（v0.12）
+
+- **儀表板不再擠**：主畫面只留「現在誰在做、做到哪、要不要你處理、主要按鈕」。PM 對話、儀表、每一棒、紀錄、報告收進下方分頁，有新東西時分頁上會亮一個小點。
+- **「跟 PM 說」**：現況那一行旁邊有按鈕，一按就跳到 PM 對話框，直接打字就能改方向。
+- **少用的開關收進「⋯ 更多」**：動態、音效、音量、HTML 重播版都在裡面，頂端只剩主要按鈕。
+- **更有質感的字**：英文用 Space Grotesk，數字和程式碼用 JetBrains Mono（數字等寬，跳動時不會晃），中文維持粉圓。三套都是 OFL 開源字型，授權檔一起附上，PDF 報告也用同一套。
+- **整體重新整理外觀**：顏色收斂、圓角和陰影統一、區塊之間留白加大、星空背景更深更安靜。
+- **自動對齊檢查**：網址加 `#align`（或 `#overlap-align=8`）會找出只差幾 px 沒對齊的區塊。
+- 修正：重播一開始時間顯示成負數。
+
+## v0.11.1 修正
 
 | 改了什麼 | 白話說明 |
 |---|---|
@@ -630,6 +640,7 @@ socollab\
 ├─ lib\fontserve.mjs      把粉圓體提供給啟動頁和儀表板
 ├─ lib\brand.mjs          SoCollab 的 logo 和分頁圖示
 ├─ fonts\Huninn-Regular.ttf  jf open 粉圓（SIL OFL 1.1），fonts\OFL.txt 是它的授權
+├─ fonts\SpaceGrotesk-*.ttf、JetBrainsMono-*.ttf  英文和數字用的字型（SIL OFL 1.1），授權在 fonts\OFL-*.txt
 ├─ assets\                SoCollab 的 logo（品牌素材，不在 MIT 授權範圍內）
 ├─ dashboard-preview.html  儀表板展示（打開就自動重播一次示範任務）
 ├─ docs\index.html         同一個展示，給 GitHub Pages 用（docs\report.pdf 是範例 PDF 報告）
@@ -732,4 +743,5 @@ SoCollab 歡迎大家一起來做！不管是回報問題、提想法、改文�
 - 程式碼：[MIT 授權](LICENSE)，Copyright (c) 2026 EricChung24。可以自由使用、修改、商用，只要保留著作權和授權聲明。
 - **SoCollab 的名稱和 logo**（`assets/` 裡的圖檔）是專案擁有者的品牌，**不在 MIT 授權範圍內**。fork 之後如果要發布成你自己的版本，請換成你自己的名字和 logo。
 - 介面和 PDF 用的字型 **jf open 粉圓（Huninn）**：Copyright 2025 The Huninn Project Authors (https://github.com/justfont/Huninn)，以 [SIL Open Font License 1.1](fonts/OFL.txt) 授權，一起附在 `fonts/`。展示頁的 `docs/font/huninn.ttf` 是它只留用到的字的版本，授權同上。
+- 英文字型 **Space Grotesk**（Copyright 2020 The Space Grotesk Project Authors，https://github.com/floriankarsten/space-grotesk）和數字與程式碼字型 **JetBrains Mono**（Copyright 2020 The JetBrains Mono Project Authors，https://github.com/JetBrains/JetBrainsMono）：都以 SIL Open Font License 1.1 授權，授權檔是 [fonts/OFL-SpaceGrotesk.txt](fonts/OFL-SpaceGrotesk.txt) 和 [fonts/OFL-JetBrainsMono.txt](fonts/OFL-JetBrainsMono.txt)。`docs/font/` 裡的 sg-*.ttf、jbm-*.ttf 是同樣的字型。
 - 小章魚和小雲朵是這個專案自己畫的原創角色，不是 Anthropic 或 OpenAI 的官方 logo。
