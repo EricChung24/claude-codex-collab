@@ -2497,7 +2497,8 @@ setInterval(refresh, 2500);
         }
         hits++; by = top;
       }
-      if (hits >= 2 && !covered.has(el)) covered.set(el, by);
+      // 掃描途中被換掉的元素（例如數字剛好更新）不算
+      if (hits >= 2 && el.isConnected && by && by.isConnected && !covered.has(el)) covered.set(el, by);
       // 被切掉
       var cs = getComputedStyle(el);
       if ((cs.overflow === "hidden" || cs.overflowX === "hidden" || cs.overflowY === "hidden") && cs.textOverflow !== "ellipsis" && !/BUTTON|INPUT|SELECT|TEXTAREA/.test(el.tagName)) {
