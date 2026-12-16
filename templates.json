@@ -1,0 +1,40 @@
+{
+  "templates": [
+    {
+      "name": "單頁網頁",
+      "goal": "做一個顯示今天日期和現在時間的 hello 網頁（index.html，不用任何外部套件），手機也要好看",
+      "rounds": 3,
+      "swap": false
+    },
+    {
+      "name": "待辦清單",
+      "goal": "用 HTML + JavaScript 做一個待辦清單：可以新增、勾選完成、刪除，資料存在 localStorage，重新整理不會不見",
+      "rounds": 3,
+      "swap": false
+    },
+    {
+      "name": "修 bug",
+      "goal": "找出並修好這個資料夾裡的程式錯誤：先寫一個能重現問題的測試，修好後所有測試都要通過，並說明原因",
+      "rounds": 4,
+      "swap": false
+    },
+    {
+      "name": "補測試",
+      "goal": "替這個資料夾裡現有的程式補上單元測試，不要改變原本的功能；說明怎麼執行測試",
+      "rounds": 3,
+      "swap": false
+    },
+    {
+      "name": "寫 README",
+      "goal": "讀懂這個資料夾裡的專案，寫一份給新手看的繁體中文 README.md：做什麼用、怎麼安裝、怎麼執行",
+      "rounds": 2,
+      "swap": false
+    },
+    {
+      "name": "整理程式",
+      "goal": "在不改變功能的前提下，把重複或難懂的程式碼整理乾淨，並列出改了什麼、為什麼",
+      "rounds": 2,
+      "swap": false
+    }
+  ]
+}

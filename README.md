@@ -1,0 +1,382 @@
+# Claude × Codex 協作
+
+一個指令，讓 **Claude Code** 和 **OpenAI Codex** 兩個終端機 AI 一起完成同一個目標，並且用**瀏覽器儀表板**即時看兩位在做什麼。
+
+## 它怎麼運作（比喻）
+
+想像兩位同事共用**一張辦公桌**和**一本交接簿**：
+
+- 辦公桌 = 工作資料夾（預設 `.\workspace`），兩人都在這裡看檔案、改檔案。
+- 交接簿 = `工作資料夾\.collab\LOG.md`，每一棒誰說了什麼都寫在裡面。
+- **公司規定** = `.collab\RULES.md`：兩人上工前都要先讀，並簽名（回覆 `RULES-ACK`）。沒簽就不開工。
+- **Claude 當主管**：先寫計畫，之後負責驗收。
+- **Codex 當工程師**：照計畫動手做，被退件就修。
+
+```
+讀規則 ─▶ Claude 規劃 ─▶ Codex 實作 ─▶ Claude 審查 ─┐
+                          ▲                         │ 沒過：列出要修的地方
+                          └─────────────────────────┘
+                     通過：Claude 最後一行寫 APPROVED → 結束
+```
+
+最多跑 3 輪「實作→審查」（可用 `--rounds` 調整）。想反過來（Codex 當主管、Claude 寫程式）就加 `--swap`。
+
+另外還有三個安全設計：
+
+- **儀表板**：瀏覽器裡一頁看全部。左右兩張卡片是 Claude 和 Codex，正在做事的那張會亮起來，中間的箭頭指向輪到誰、顯示第幾輪；下面是每一棒的時間軸，點開可以看那一棒的完整輸出和改了哪些檔案（綠色＝新增、黃色＝修改、紅色＝刪除）。
+- **緊急停止**：儀表板底部的紅色大按鈕，按下去兩位 AI 立刻被關掉。
+- **插話和暫停**：跑到一半想補一句（「標題改藍色」），在儀表板打字送出，下一棒就會收到；想先看看再繼續，按「暫停」，目前這一棒做完就停下來等你。
+- **操作收據**：每一棒開工、收工都記在 `.collab\journal.jsonl`（幾點開始、幾點結束、結束碼、改了哪些檔案）。當機、關視窗、按停止都不會不見，下次用 `--resume` 先告訴你停在哪，再從最後完成的那一棒之後接著做，不會重做已經完成的部分。
+
+用的是你自己的方案額度：Claude 用你登入的 Claude 帳號（Pro/Max），Codex 用你登入的 ChatGPT 帳號，**不需要 API key**。程式會把 `ANTHROPIC_API_KEY`、`OPENAI_API_KEY`、`CODEX_API_KEY` 從子程序裡拿掉，避免不小心改成按用量計費。請只用在你自己的工作上。
+
+想先看儀表板長怎樣：用瀏覽器打開這個資料夾裡的 `dashboard-preview.html`，那是一次模擬執行到一半時的快照（第 2 輪，Codex 正在實作，有一則插話已送到、一則在排隊，下面有這個資料夾以前跑過的任務）。快照裡的按鈕按了不會有反應。
+
+---
+
+## 第一次安裝（Windows PowerShell）
+
+> 打開「開始」→ 搜尋 **PowerShell** → 開啟。提示字元前面有 `PS` 就對了。
+
+**1. 安裝 Node.js（20 版以上）**
+
+到 https://nodejs.org 下載 LTS 版安裝，或在 PowerShell 執行：
+
+```powershell
+winget install OpenJS.NodeJS.LTS
+```
+
+裝好後**關掉 PowerShell 再重開**，確認：
+
+```powershell
+node --version
+```
+
+**2. 安裝兩個 AI 的終端機工具**
+
+```powershell
+npm i -g @anthropic-ai/claude-code
+npm i -g @openai/codex
+```
+
+> 如果出現「因為這個系統上已停用指令碼執行」：把 `npm` 換成 `npm.cmd` 再跑一次，例如 `npm.cmd i -g @openai/codex`。之後的 `claude`、`codex` 也一樣可以換成 `claude.cmd`、`codex.cmd`。
+
+**3. 分別登入（各做一次就好）**
+
+```powershell
+claude
+```
+
+照畫面在瀏覽器登入你的 Claude 帳號，看到對話畫面後輸入 `/exit` 離開。
+
+```powershell
+codex login
+```
+
+選 **Sign in with ChatGPT**，在瀏覽器登入。
+
+**4. 解壓縮這個專案**
+
+假設 `claude-codex-collab.zip` 在「下載」資料夾：
+
+```powershell
+Expand-Archive -Path "$HOME\Downloads\claude-codex-collab.zip" -DestinationPath "$HOME\claude-codex-collab" -Force
+cd "$HOME\claude-codex-collab"
+dir
+```
+
+`dir` 應該要看到 `collab.mjs`、`start-collab.cmd`、`README.md`、`lib`。看到了就代表位置對了。
+
+> 用檔案總管「解壓縮全部」也可以，它會解到 `下載\claude-codex-collab`，那就改成 `cd "$HOME\Downloads\claude-codex-collab"`。zip 裡面沒有再包一層資料夾。
+>
+> 從 GitHub 下載的話：按綠色的 **Code** → **Download ZIP**。GitHub 的 zip 裡面會多包一層 `claude-codex-collab-main` 資料夾，`cd` 進那一層就對了。
+
+這個專案**不用 `npm install`**，只用 Node 內建的功能，沒有任何相依套件。
+
+**5. 健檢（建議）**
+
+```powershell
+node collab.mjs doctor
+```
+
+它會一項一項檢查：Node 版本、`claude` 和 `codex` 有沒有裝、有沒有登入、是不是用方案登入（不是 API key）、儀表板的連接埠能不能用、工作資料夾能不能寫（放在 OneDrive 裡、路徑太長、磁碟快滿都會提醒）。每一項會打 ✔、⚠ 或 ✖，有問題的下面會寫「→ 怎麼修」。全部 ✔ 就可以開始了。健檢不會呼叫 AI，不花額度。
+
+在 Windows 上，健檢也會告訴你兩個 AI 會怎麼啟動。用 npm 裝的 `claude.cmd`、`codex.cmd` 其實只是捷徑，程式會找出背後真正的檔案，直接用 node 啟動，不經過 cmd.exe。這樣中文、引號不會被弄亂，按 Ctrl+C 也不會跳出「終止批次工作 (Y/N)?」。
+
+---
+
+## 開始用
+
+### 最簡單：啟動頁
+
+在檔案總管裡**雙擊 `start-collab.cmd`**，或在 PowerShell 輸入：
+
+```powershell
+node collab.mjs ui
+```
+
+瀏覽器會打開「啟動頁」：
+
+1. 點一個**範本**（單頁網頁、待辦清單、修 bug、補測試、寫 README、整理程式），或自己寫目標。
+2. 選工作資料夾、最多幾輪、誰規劃誰動手（可以角色互換）。不想花額度先勾「模擬模式」。
+3. 先按 **🩺 健檢**，全部 ✔ 再按 **▶ 開始**。頁面會自動跳到這次任務的儀表板。
+
+如果那個資料夾有上次沒做完的任務，啟動頁會多一個「↻ 接著上次做」的按鈕。常用的目標可以按「☆ 存成範本」，存在 `templates.json`，用記事本也能改。
+
+啟動頁和儀表板一樣只開在 `127.0.0.1`，網址帶通行碼，同一時間只跑一個任務。那個黑色視窗要開著；按 Ctrl+C 就關掉（正在跑的任務也會緊急停止）。
+
+### 用指令
+
+**先跑模擬模式**（不用登入、不花額度，看流程和儀表板長怎樣）：
+
+```powershell
+node collab.mjs --mock "做一個顯示今天日期的 hello 網頁"
+```
+
+程式會自動用瀏覽器打開儀表板。終端機也會印出網址，像這樣：
+
+```text
+儀表板：http://127.0.0.1:7788/?t=8fe71a94af415bf6df205c1a
+```
+
+網址最後的 `t=...` 是這次的通行碼，每次都不一樣，沒有它就打不開。
+
+**正式跑**（建議每個任務用一個新資料夾）：
+
+```powershell
+node collab.mjs -w .\todo-app "用 HTML 和 JavaScript 做一個待辦清單網頁，資料存在 localStorage"
+```
+
+跑完後成果在 `.\todo-app`，對話紀錄在 `.\todo-app\.collab\LOG.md`。
+
+### 緊急停止
+
+三種方法都可以，效果一樣：
+
+1. 按儀表板底部的紅色 **■ 緊急停止**。
+2. 在跑程式的 PowerShell 按 `Ctrl + C`（按兩次會直接強制結束）。
+3. 在工作資料夾的 `.collab` 裡建立一個叫 `STOP` 的檔案：
+
+   ```powershell
+   New-Item .\todo-app\.collab\STOP
+   ```
+
+停下來之後，做到一半的檔案會留著，收據會記下「被緊急停止」。
+
+### 插話：跑到一半補充指示
+
+在儀表板中間的「✎ 插話給下一棒」框框打字，選要給誰（下一棒、只給 Claude、只給 Codex），按 **送出**。
+
+- 正在做的那一棒收不到（它已經開工了），**下一棒開始時**會把你的話加進工單，並標註「使用者補充的指示，優先照做」。
+- 框框下面會顯示每則插話的狀態：「⏳ 等下一棒收」或「✔ 第 6 棒已收到」。那一棒的卡片上也會標出它收到了什麼。
+- 讀規則那一棒不會收插話，會留給真正做事的那一棒。
+- 插話和規則衝突時，以規則為準（AI 會在回覆裡說明）。
+
+不想開瀏覽器也可以：把文字存成工作資料夾裡的 `.collab\NOTE.txt`，程式讀到就會收下並刪掉這個檔案。
+
+```powershell
+Set-Content -Path .\todo-app\.collab\NOTE.txt -Value "標題改成深藍色" -Encoding UTF8
+```
+
+### 暫停：這一棒做完先停
+
+按儀表板底部的 **⏸ 暫停**。目前這一棒**不會被打斷**，做完後就停在交棒前等你，狀態會變成「已暫停」。這時可以打開資料夾看看成果、插話，再按 **▶ 繼續**。
+
+也可以用檔案：在 `.collab` 裡建立 `PAUSE` 檔就暫停，刪掉就繼續。
+
+```powershell
+New-Item .\todo-app\.collab\PAUSE        # 暫停
+Remove-Item .\todo-app\.collab\PAUSE     # 繼續
+```
+
+暫停和緊急停止的差別：暫停是「等這棒做完再停，之後原地繼續」；緊急停止是「立刻關掉，之後用 `--resume` 接著做」。暫停中也可以按緊急停止。
+
+### 跑完的總結和歷史
+
+跑完後終端機會印出總結，儀表板也會多一塊「任務總結」：
+
+```text
+總共 7 棒、2 輪，AI 實際工作 6 分 12 秒
+  Claude：4 棒，2 分 40 秒
+  Codex：3 棒，3 分 32 秒
+  你插話：2 則
+資料夾總變化：新增 index.html, style.css；修改 README.md
+```
+
+「資料夾總變化」是從這個任務第一棒開始前，到結束時的比較（用 `--resume` 接著做的也算在同一個任務裡）。同樣的總結也會寫在交接簿 `LOG.md` 最後面。
+
+同一個工作資料夾跑過兩個以上的任務時，儀表板最下面會列出「這個資料夾跑過的任務」：開始時間、目標、結果、幾輪幾棒、AI 工作時間。
+
+### 看每個檔案改了哪幾行
+
+每一棒的卡片下面會列出改了哪些檔案（`+` 新增、`~` 修改、`−` 刪除），旁邊有 `+3 −1` 代表加了 3 行、刪了 1 行。**點檔名**就會跳出逐行差異：綠色是新加的、紅色是刪掉的，兩邊都有行號。任務結束後，總結裡也可以點，看的是整個任務從頭到尾的變化。
+
+二進位檔（圖片、壓縮檔）或超過 512 KB 的檔案只記錄「有改」，不逐行比較。
+
+### 操作紀錄
+
+儀表板下面的「操作紀錄」一行一個動作：誰、在第幾棒、幾點幾分、做了什麼（跑了哪個指令、讀了哪個檔案、改了哪個檔案）。可以只看某一位、只看改檔案，或搜尋例如 `npm`、`index.html`。紀錄也寫在收據裡，`--resume` 之後還在。
+
+### 受保護的檔案：動到會先問你
+
+有些檔案不該被 AI 隨手改，例如 `.env`（放密碼的）、金鑰、`secrets\` 資料夾、GitHub 自動部署設定。只要某一棒**新增、修改或刪除**了這些檔案，或**一次刪掉超過 5 個檔案**，那一棒做完就會停下來，狀態變成「等你批准」：
+
+- **✔ 沒問題，繼續**：保留 AI 的改動，接著做。
+- **↩ 還原這些檔案再繼續**：改過的放回原本的內容、新加的刪掉、刪掉的放回來，然後接著做；下一棒會收到「這些檔案被還原了，不要再動」的提醒。
+- **■ 緊急停止**：先停下來。下次 `--resume` 會再問你一次。
+
+點檔名可以先看改了什麼再決定。沒開儀表板的話，在 `.collab` 裡建立 `APPROVE` 檔（繼續）或 `REVERT` 檔（還原再繼續）也可以。
+
+清單在 `.collab\PROTECT.txt`，一行一個規則，可以自己加減：
+
+```text
+.env            ← 沒有 / ：比對檔名，任何一層資料夾都算
+*.pem           ← * 代表任意幾個字
+secrets/**      ← 有 / ：從工作資料夾開始比對，** 代表任意幾層資料夾
+```
+
+改了這個檔案，下次啟動才生效，避免 AI 跑到一半自己把保護拿掉。
+
+### 中斷了，接著做
+
+```powershell
+node collab.mjs --resume -w .\todo-app
+```
+
+它會先告訴你：
+
+```text
+已完成：Claude規劃 → Codex實作(第1輪) → Claude審查(第1輪)
+停在：第 6 棒 Codex（實作），被緊急停止
+這一棒開始後，工作資料夾到現在的變化：修改 index.html
+```
+
+然後從沒做完的那一棒重新開始，前面做完的不會重做。輪數用完還沒通過，也可以多給幾輪接著做：`--resume -r 5`。
+
+### 規則檔
+
+第一次跑時會在 `.collab\RULES.md` 建立預設規則（只在工作資料夾裡工作、不碰 `.collab`、不連外部服務、不放密碼……）。你可以用記事本改：
+
+```powershell
+notepad .\todo-app\.collab\RULES.md
+```
+
+改過之後，兩位 AI 下次上場前會重新讀一次並確認。如果有一位回覆說做不到某條規則（沒寫 `RULES-ACK`），程式會為了安全停下來。
+
+### 常用選項
+
+| 選項 | 作用 |
+|---|---|
+| `-w .\資料夾` | 兩位 AI 共用的工作資料夾（預設 `.\workspace`） |
+| `-r 5` | 最多 5 輪「實作→審查」（預設 3） |
+| `--resume` | 讀收據，從上次停下的地方接著做 |
+| `--swap` | 角色互換：Codex 規劃/審查，Claude 實作 |
+| `--allow-shell` | 允許 Claude 實作時執行指令（預設關閉，只能改檔案） |
+| `--claude-model opus` | 指定 Claude 模型 |
+| `--codex-model 名稱` | 指定 Codex 模型 |
+| `--timeout 30` | 每一棒最多等 30 分鐘（預設 20） |
+| `--port 7788` | 儀表板的連接埠（被占用時會自動換一個） |
+| `--no-open` | 不要自動打開瀏覽器 |
+| `--no-dashboard` | 完全不開儀表板，只看終端機 |
+| `--lan` | 讓同一個 Wi-Fi 的手機也能看儀表板（請先看下面的風險） |
+| `--mock` | 模擬模式 |
+| `doctor` | 健檢，不跑任務：`node collab.mjs doctor`（加 `-w 資料夾` 會一起檢查那個資料夾） |
+| `ui` | 打開啟動頁：`node collab.mjs ui` |
+
+### 用手機看（選用，有風險）
+
+```powershell
+node collab.mjs --lan -w .\todo-app "..."
+```
+
+終端機會多印一行「手機（同一個 Wi-Fi）：http://192.168.x.x:7788/?t=...」，用手機打開那個網址。Windows 可能會跳出防火牆詢問，要允許 Node 在「私人網路」連線才連得到。
+
+**風險：** 平常儀表板只開在 `127.0.0.1`，只有你這台電腦自己連得到。加了 `--lan` 之後，同一個網路上的任何裝置都連得到它，只靠網址裡的通行碼擋住。拿到完整網址的人可以看到兩位 AI 的所有輸出，也可以按緊急停止、暫停，還能**插話**（等於能對兩位 AI 下指示，它們仍受規則檔限制），也能替你**批准或還原受保護的檔案**。啟動頁（`ui`）永遠只開在本機，沒有 `--lan`。所以：只在家裡或你信任的網路用，不要在咖啡店、公司訪客網路用，不要把網址傳給別人，用完就結束程式（通行碼每次重開都會換）。
+
+---
+
+## 安全須知（請先讀）
+
+讓兩個 AI 在同一個資料夾裡改檔案，等於把鑰匙交給兩位新同事，所以預設很保守：
+
+- **只用專用資料夾**：程式會拒絕把你的使用者主資料夾（`C:\Users\你`）或磁碟根目錄當工作資料夾。請不要指向放重要資料的資料夾。
+- **讀規則和規劃、審查時只能看**：Claude 只有讀檔工具（`--permission-mode dontAsk`）；Codex 是 `--sandbox read-only`。
+- **工程師只能改工作資料夾**：
+  - Codex 實作用 `--sandbox workspace-write`：只能寫工作資料夾，指令在 Codex 的 Windows 沙盒裡跑。
+  - Claude 實作用 `--permission-mode acceptEdits`：可以建立、修改檔案；**預設不能執行指令**。加 `--allow-shell` 才會開放（Claude Code 在原生 Windows 上沒有沙盒，所以預設關閉）。
+- **規則檔是「說好的」，不是「鎖住的」**：RULES.md 靠 AI 自己遵守；真正擋住越界的是上面的沙盒和權限設定。
+- **敏感檔案會先問你**：動到 `.env`、金鑰、`secrets\` 這類檔案，或一次刪很多檔，會停下來等你決定，還可以一鍵還原（見上面「受保護的檔案」）。
+- **想要能「後悔」**：受保護清單以外的檔案不會自動還原。在工作資料夾先 `git init` 並 commit 一次，AI 改壞了可以用 git 還原。儀表板可以看每一棒逐行改了什麼。
+- 每一棒都會用掉你方案的額度。讀規則每位 AI 每個任務只會讀一次（規則改了才重讀）。
+
+---
+
+## 檔案說明
+
+```
+claude-codex-collab\
+├─ start-collab.cmd        Windows 雙擊就打開啟動頁
+├─ collab.mjs              主程式：讀參數、輪流呼叫、規則確認、收據、--resume、緊急停止、受保護檔案
+├─ templates.json          啟動頁的範本（可以自己改）
+├─ lib\agents.mjs          怎麼呼叫 claude / codex、把即時輸出印出來、關掉整串子程序；還有模擬模式
+├─ lib\launch.mjs          Windows 上怎麼啟動 claude / codex（npm 捷徑改用 node 直接跑）
+├─ lib\dashboard.mjs       本機儀表板（Node 內建 http，不用任何外部網站或 CDN）
+├─ lib\launcher.mjs        啟動頁（node collab.mjs ui）
+├─ lib\journal.mjs         操作收據、檔案快照、「改了哪些檔案」的比對
+├─ lib\diff.mjs            逐行差異
+├─ lib\protect.mjs         受保護的檔案規則
+├─ lib\doctor.mjs          健檢（node collab.mjs doctor）
+├─ dashboard-preview.html  儀表板長怎樣的快照（停在「等你批准」時）
+├─ package.json
+└─ README.md
+```
+
+工作資料夾裡會多一個 `.collab\`：
+
+```
+.collab\
+├─ RULES.md         規則（可以自己改）
+├─ LOG.md           交接簿（給人看的）
+├─ journal.jsonl    操作收據（給 --resume 用的，一行一筆）
+├─ turns\           每一棒的完整回覆
+├─ snapshots\       每一棒開始前的檔案清單（用來算改了什麼）
+├─ blobs\           小的文字檔內容（同樣內容只存一份，用來逐行比較和還原）
+├─ diffs\           每一棒的逐行差異
+├─ PROTECT.txt      受保護的檔案清單（可以自己改）
+├─ APPROVE、REVERT （你建立的）批准繼續、還原再繼續
+├─ NOTE.txt         （你建立的）插話，程式讀到就收下並刪掉
+├─ PAUSE            （你建立的）暫停，刪掉就繼續
+├─ STOP             （你建立的）緊急停止
+├─ claude.log       Claude 的原始輸出
+└─ codex.log        Codex 的原始輸出
+```
+
+實際呼叫的指令（工單內容從 stdin 送進去，不放在命令列，避免中文和引號在 Windows 出問題）：
+
+```text
+claude -p --output-format stream-json --verbose --tools Read[,Glob,Grep,Edit,Write] --permission-mode dontAsk|acceptEdits --no-session-persistence --strict-mcp-config
+codex exec --json --skip-git-repo-check --ephemeral --sandbox read-only|workspace-write -
+```
+
+進階：可以用環境變數 `COLLAB_CLAUDE_BIN`、`COLLAB_CODEX_BIN` 指定兩個工具的路徑。
+
+---
+
+## 常見問題
+
+- **不確定哪裡沒裝好**：先跑 `node collab.mjs doctor`，照 ✖ 下面的說明修。
+- **插話沒有被收到**：插話只會在「下一棒開始時」送出。如果任務已經結束，插話會被拒收（儀表板會顯示原因）。
+- **一開始就顯示「已暫停」**：上次留下了 `.collab\PAUSE` 檔，刪掉就會開始。
+- **「看起來 Claude Code 還沒登入」**：執行 `claude`，照畫面登入後 `/exit`，再用 `--resume` 接著做。
+- **「看起來 Codex 還沒登入」**：執行 `codex login`，再用 `--resume` 接著做。
+- **「找不到 claude / codex 指令」**：回到第 2 步安裝，裝完重開 PowerShell。
+- **儀表板打不開**：確認網址有帶 `?t=...` 通行碼；程式結束後儀表板也會跟著關掉。
+- **Codex 說沙盒（sandbox）有問題**：Codex 的 Windows 沙盒需要較新的 Windows 11。可以先加 `--swap` 讓 Codex 只做唯讀的規劃/審查，或改在 WSL 裡跑。
+- **狀態停在「等你批准」**：有受保護的檔案被動到了，到儀表板按「繼續」或「還原」。不想被問某種檔案，就從 `.collab\PROTECT.txt` 刪掉那一行。
+- **`.collab` 越來越大**：`blobs\` 存了小檔案的舊版本，用來逐行比較和還原。任務都做完、不需要回頭看了，可以整個刪掉 `blobs\` 和 `diffs\`。
+- **啟動頁說「已經有一個任務在跑了」**：一次只能跑一個，按頁面上的「打開儀表板」看進度，或等它結束。
+- **跑完 3 輪還沒通過**：看 `.collab\LOG.md` 最後的審查意見，用 `--resume -r 5` 多給幾輪接著做。
+
+## 另一種做法
+
+如果你想讓兩邊用「留言板」非同步溝通（例如你已經在用的 crosswalk），Claude Code 和 Codex 都可以把它加成 MCP 工具。這個專案走的是比較直接的路：由一支小程式當「主持人」，輪流叫兩位上台。儀表板、緊急停止、收據、先讀規則、操作紀錄（每個動作一行）、敏感操作先問人這幾個設計，參考了 Union MCP 的想法，程式是重新寫的。
