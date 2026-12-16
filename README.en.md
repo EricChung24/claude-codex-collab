@@ -50,6 +50,7 @@ At most 3 rounds of "build → review" (change it with `--rounds`). To swap role
 - **Automatic alignment check**: add `#align` (or `#overlap-align=8`) to the URL to find blocks that are off by a few pixels.
 - Fix: the replay clock no longer shows a negative time at the start.
 - v0.12.1 fix: the pixel characters had a few semi-transparent square "glow" blocks behind them. On the dark background they looked like a dark box around the character, with an extra dark block between the legs (most visible on the octopus in the top left of the launcher, where it looked like a broken image). They are gone; the characters now have a soft glow instead.
+- v0.12.2: the AI's reply in each turn card is now shown as formatted Markdown (bold, headings, tables and code are easy to read). "Source" in the top right switches back to the raw text. Links the AI writes to files on your computer (like `C:/…/style.css:15`) show as a small "style.css:15" tag, with the full path on hover.
 
 ## v0.11.1 fixes
 
