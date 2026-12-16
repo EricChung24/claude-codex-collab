@@ -103,7 +103,42 @@ node collab.mjs doctor
 
 它會一項一項檢查：Node 版本、`claude` 和 `codex` 有沒有裝、有沒有登入、是不是用方案登入（不是 API key）、儀表板的連接埠能不能用、工作資料夾能不能寫（放在 OneDrive 裡、路徑太長、磁碟快滿都會提醒）。每一項會打 ✔、⚠ 或 ✖，有問題的下面會寫「→ 怎麼修」。全部 ✔ 就可以開始了。健檢不會呼叫 AI，不花額度。
 
+健檢也會寫出 `claude`、`codex` 是在哪裡找到的。找不到時會列出找過哪些地方，並給你安裝指令。
+
 在 Windows 上，健檢也會告訴你兩個 AI 會怎麼啟動。用 npm 裝的 `claude.cmd`、`codex.cmd` 其實只是捷徑，程式會找出背後真正的檔案，直接用 node 啟動，不經過 cmd.exe。這樣中文、引號不會被弄亂，按 Ctrl+C 也不會跳出「終止批次工作 (Y/N)?」。
+
+### Mac 怎麼裝
+
+> 打開「終端機」（Terminal，在「應用程式 → 工具程式」裡，或按 ⌘ 空白鍵搜尋 Terminal）。
+
+1. 裝 Node.js 20 版以上：到 https://nodejs.org 下載 LTS 版安裝（有 Homebrew 的話也可以 `brew install node`）。
+2. 裝兩個 AI 工具：
+
+   ```bash
+   npm i -g @anthropic-ai/claude-code
+   npm i -g @openai/codex
+   ```
+
+   如果 npm 出現 `EACCES` 權限錯誤，改用這兩個官方裝法：
+
+   ```bash
+   curl -fsSL https://claude.ai/install.sh | bash
+   brew install --cask codex
+   ```
+
+3. **把終端機整個關掉（⌘Q）再打開**，然後解壓縮這個專案、`cd` 進去，跑 `node collab.mjs doctor`。
+4. 打開啟動頁：`node collab.mjs ui`。在「帳號」那裡按「登入」，會跳出一個終端機視窗，照畫面在瀏覽器登入。
+
+只要 `claude`、`codex` 有裝好，就算它們不在 PATH 裡（例如用 nvm、fnm、Volta、Homebrew、官方安裝程式裝的），這個程式也會自己去這些常見位置找：`/opt/homebrew/bin`、`/usr/local/bin`、`~/.local/bin`、`~/.claude/local`、npm 的全域資料夾、`~/.nvm`、`~/.volta/bin`、fnm 的資料夾，還有正在用的那個 Node 旁邊。都找不到的話，可以直接告訴它完整路徑：
+
+```bash
+which claude            # 看它在哪裡
+export COLLAB_CLAUDE_BIN="/完整/路徑/claude"
+export COLLAB_CODEX_BIN="/完整/路徑/codex"
+node collab.mjs ui
+```
+
+（也可以用 `CLAUDE_BIN`、`CODEX_BIN`。）
 
 ---
 
@@ -153,7 +188,10 @@ node collab.mjs -w .\my-app --codex-account 個人 "目標"   # 只有這一次�
 - 新帳號是全新的設定：你在平常的 Claude Code 裡設過的東西（設定檔、記憶、MCP 伺服器）不會跟過去。
 - 刪除帳號會連同它的登入一起刪掉，之後要用要重新登入。
 - 健檢（`doctor`）會檢查「現在選的那個帳號」有沒有登入。儀表板的兩張卡片上也會寫這次用哪個帳號。
-- 換帳號功能在 Linux 上用假的 claude / codex 測過；Windows 和 macOS 上「自動開登入視窗」還沒實機測過，開不起來時頁面會顯示一行指令，貼到 PowerShell 執行就好。
+- 登入視窗裡如果出錯，錯誤訊息會同時出現在啟動頁的「帳號」區，下面附上可以重試的指令。沒裝 `claude` 或 `codex` 時，帳號區會直接顯示安裝指令。
+- 舊版的 Claude Code 沒有 `claude auth login`：這時登入視窗會改開 Claude 本身，請在裡面輸入 `/login`，登入完輸入 `/exit`。建議先更新：`claude update`。
+- Mac 上的登入視窗是用「終端機」開一個 `.command` 檔（放在 `~/.claude-codex-collab/accounts/`）。開不起來時，頁面會顯示一行指令，貼到終端機執行就好。
+- 換帳號功能在 Linux 上用假的 claude / codex 測過，也模擬過 Mac 的情況（工具只裝在 nvm、Volta 這類地方、PATH 很短）；還沒在真的 Windows 和 Mac 上測過。
 
 ### 用指令
 
@@ -381,7 +419,8 @@ claude-codex-collab\
 ├─ collab.mjs              主程式：讀參數、輪流呼叫、規則確認、收據、--resume、緊急停止、受保護檔案
 ├─ templates.json          啟動頁的範本（可以自己改）
 ├─ lib\agents.mjs          怎麼呼叫 claude / codex、把即時輸出印出來、關掉整串子程序；還有模擬模式
-├─ lib\launch.mjs          Windows 上怎麼啟動 claude / codex（npm 捷徑改用 node 直接跑）
+├─ lib\launch.mjs          找 claude / codex 在哪裡（PATH 和常見安裝位置），Windows 的 npm 捷徑改用 node 直接跑
+├─ lib\hints.mjs           依照 Windows / Mac 給不同的安裝、登入說明
 ├─ lib\dashboard.mjs       本機儀表板（Node 內建 http，不用任何外部網站或 CDN）
 ├─ lib\launcher.mjs        啟動頁（node collab.mjs ui）
 ├─ lib\journal.mjs         操作收據、檔案快照、「改了哪些檔案」的比對
@@ -426,7 +465,7 @@ claude -p --output-format stream-json --verbose --tools Read[,Glob,Grep,Edit,Wri
 codex exec --json --skip-git-repo-check --ephemeral --sandbox read-only|workspace-write -
 ```
 
-進階：可以用環境變數 `COLLAB_CLAUDE_BIN`、`COLLAB_CODEX_BIN` 指定兩個工具的路徑。
+進階：可以用環境變數 `COLLAB_CLAUDE_BIN`、`COLLAB_CODEX_BIN`（或 `CLAUDE_BIN`、`CODEX_BIN`）指定兩個工具的完整路徑。
 
 ---
 
@@ -438,7 +477,9 @@ codex exec --json --skip-git-repo-check --ephemeral --sandbox read-only|workspac
 - **「看起來 Claude Code 還沒登入」**：執行 `claude`，照畫面登入後 `/exit`，再用 `--resume` 接著做。
 - **「看起來 Codex 還沒登入」**：執行 `codex login`，再用 `--resume` 接著做。
 - **用了別的帳號，卻說還沒登入**：每個帳號要各自登入一次：`node collab.mjs account login claude 帳號名字`。
-- **「找不到 claude / codex 指令」**：回到第 2 步安裝，裝完重開 PowerShell。
+- **「找不到 claude / codex 指令」**：回到第 2 步安裝，裝完把 PowerShell（Mac 是終端機）整個關掉再開。確定裝了還是找不到，就用 `COLLAB_CLAUDE_BIN` 指定完整路徑（見「Mac 怎麼裝」）。
+- **Mac 上按「登入」出錯**：看啟動頁「帳號」區顯示的錯誤訊息；或自己在終端機執行頁面上那一行 `node … account login …`，看完整訊息。
+- **下載報告失敗**：新版已經改好。程式結束後再按「⬇ 下載報告」，會直接用頁面上已有的資料存成 `collab-report-….html`（沒打開過的檔案差異可能不在裡面；完整的那份在 `.collab\reports\`）。
 - **儀表板打不開**：確認網址有帶 `?t=...` 通行碼；程式結束後儀表板也會跟著關掉。
 - **Codex 說沙盒（sandbox）有問題**：Codex 的 Windows 沙盒需要較新的 Windows 11。可以先加 `--swap` 讓 Codex 只做唯讀的規劃/審查，或改在 WSL 裡跑。
 - **狀態停在「等你批准」**：有受保護的檔案被動到了，到儀表板按「繼續」或「還原」。不想被問某種檔案，就從 `.collab\PROTECT.txt` 刪掉那一行。

@@ -15,6 +15,7 @@ import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { ROLE_LABEL, runClaude, runCodex, runMock } from "./lib/agents.mjs";
+import { binFor } from "./lib/launch.mjs";
 import { buildSnapshot, startDashboard, staticSnapshotHtml } from "./lib/dashboard.mjs";
 import { fileDiff } from "./lib/diff.mjs";
 import { Journal, describeChanges, diffSnapshots, snapshot } from "./lib/journal.mjs";
@@ -134,7 +135,7 @@ if (positionals[0] === "account") {
   const colorOn = process.stdout.isTTY && !process.env.NO_COLOR;
   process.exit(await runAccountCli(positionals.slice(1), {
     accounts,
-    bins: { claude: process.env.COLLAB_CLAUDE_BIN || "claude", codex: process.env.COLLAB_CODEX_BIN || "codex" },
+    bins: { claude: binFor("claude"), codex: binFor("codex") },
     color: (code, text) => (colorOn ? `${code}${text}\x1b[0m` : text),
   }));
 }
@@ -144,8 +145,8 @@ if (positionals[0] === "doctor" && positionals.length === 1) {
   const { runDoctor } = await import("./lib/doctor.mjs");
   const colorOn = process.stdout.isTTY && !process.env.NO_COLOR;
   process.exit(await runDoctor({
-    claudeBin: process.env.COLLAB_CLAUDE_BIN || "claude",
-    codexBin: process.env.COLLAB_CODEX_BIN || "codex",
+    claudeBin: binFor("claude"),
+    codexBin: binFor("codex"),
     port: Number.parseInt(v.port, 10) || 7788,
     workspace: v.workspace,
     accounts: pickAccounts(),
@@ -184,8 +185,8 @@ if (workspace === path.resolve(os.homedir()) || workspace === path.parse(workspa
 
 const runAccounts = pickAccounts();
 const opts = {
-  claudeBin: process.env.COLLAB_CLAUDE_BIN || "claude",
-  codexBin: process.env.COLLAB_CODEX_BIN || "codex",
+  claudeBin: binFor("claude"),
+  codexBin: binFor("codex"),
   claudeEnv: runAccounts.claude.env,
   codexEnv: runAccounts.codex.env,
   claudeModel: v["claude-model"],
@@ -523,7 +524,9 @@ if (dash) {
   }
   if (!v["no-open"] && process.stdout.isTTY) openBrowser(dash.urls[0]);
 } else {
-  console.log(c(DIM, `另開 PowerShell 可以看原始紀錄：Get-Content "${path.join(collabDir, coder.logName)}" -Wait -Encoding UTF8`));
+  console.log(c(DIM, process.platform === "win32"
+    ? `另開 PowerShell 可以看原始紀錄：Get-Content "${path.join(collabDir, coder.logName)}" -Wait -Encoding UTF8`
+    : `另開終端機可以看原始紀錄：tail -f '${path.join(collabDir, coder.logName).replace(/'/g, "'\\''")}'`));
 }
 console.log(c(DIM, "緊急停止：儀表板紅色按鈕、Ctrl+C，或在 .collab 裡建立 STOP 檔"));
 console.log(c(DIM, "插話：儀表板的留言框，或存成 .collab\\NOTE.txt　暫停：儀表板按鈕，或建立 .collab\\PAUSE"));
