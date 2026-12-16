@@ -40,6 +40,15 @@ At most 3 rounds of "build → review" (change it with `--rounds`). To swap role
 
 **A character's look follows the AI, not the role.** Whichever seat uses Claude shows an **orange little octopus**; whichever uses Codex shows a **little cloud**; whichever uses Gemini shows a **purple little star** (all are original characters drawn for this project). So you may see two octopuses or two clouds; the screen labels them No. 1 and No. 2. The left side is always "plan · review" and the right side is always "build". When one runs out of quota and the other AI takes over, that seat's character spins once and "poofs" into the other one.
 
+## v0.8.1 fixes
+
+| What changed | In plain words |
+|---|---|
+| **Replay follows the clock** | Before, a replay started with the task list already fully checked, and the PM's close-out note and the "out of quota" banner already showing. Now they appear when they actually happened: the list shows up when the planning turn hands it over, and items get checked when the review checks them. |
+| **English interface filled in** | Chinese left in English mode is now translated: the round counter in the middle, the analysis sentences, chart labels, the hint text inside input boxes, and the note status. |
+| **A failing button no longer closes everything** | Before, if a button's handler failed on the dashboard or launcher, the whole program closed (and the working AIs stopped with it). Now it just returns an error message and the run carries on. The dashboard also only accepts 127.0.0.1 or localhost in the address (unless you use `--lan`). |
+| **Launcher port** | `node collab.mjs ui --port 8000` (it still picks another port if that one is taken). |
+
 ## What's new in this version (v0.8)
 
 | Feature | In plain words |
