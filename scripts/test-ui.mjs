@@ -143,7 +143,7 @@ const demo = readFileSync(path.join(ROOT, "docs", "en.html"), "utf8");
   await sleep(31000);
   const log = w.__SFX_LOG__;
   ok(log.includes("transmit"), "按了「從頭」：接棒時有傳輸聲", log.join(","));
-  ok(log.includes("approve") && log.includes("ding") && log.includes("msg"), "通過、打勾、PM 回話都有聲音", log.join(","));
+  ok(log.includes("stamp") && !log.includes("approve") && log.includes("ding") && log.includes("msg"), "結案蓋章、打勾、PM 回話都有聲音（結案是蓋章聲，不是歡呼）", log.join(","));
   const btn = doc.getElementById("sfx-btn");
   ok(!!btn && /Sound: on/.test(btn.textContent), "音效開關是英文（" + (btn && btn.textContent) + "）");
   ok(errors.length === 0, "音效沒有造成程式錯誤", errors.join("\n  "));
