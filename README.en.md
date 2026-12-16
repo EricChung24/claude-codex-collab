@@ -40,6 +40,17 @@ At most 3 rounds of "build → review" (change it with `--rounds`). To swap role
 
 **A character's look follows the AI, not the role.** Whichever seat uses Claude shows an **orange little octopus**; whichever uses Codex shows a **little cloud**; whichever uses Gemini shows a **purple little star** (all are original characters drawn for this project). So you may see two octopuses or two clouds; the screen labels them No. 1 and No. 2. The left side is always "plan · review" and the right side is always "build". When one runs out of quota and the other AI takes over, that seat's character spins once and "poofs" into the other one.
 
+## What's new in this version (v0.9)
+
+| Feature | In plain words |
+|---|---|
+| **English mode is all English** | In English, the screens, terminal messages, errors, the health check, the PDF report, the PM chat, the built-in rules (`RULES.md`), the protection list (`PROTECT.txt`), hand-off files and the instructions given to the AIs are **written in English to begin with**, not half-translated. Templates have English versions too. Only what you type yourself (goal, PRD, project instructions) stays in your language. An automated check (`npm run test:english`) does a whole run in English and scans the terminal, files, PDF and screens; a single Chinese character fails it. |
+| **Rules switch language** | When you switch to English, `RULES.md` and `PROTECT.txt` are replaced with the English versions if they are still the built-in Chinese ones. **Files you edited are never overwritten**; the terminal tells you it kept your version, and you can delete the file and start again to get the built-in English one. |
+| **Animated dashboard gauges** | A new row of live gauges: an overall progress ring (the inner ring is rounds), a mini ring for each requirement (A01…), usage and live-activity bars for each AI (sub-agents as small squares), counters for turns, rounds, working time, files changed, lines changed and checks passed (they count up), a live activity sparkline, and a phase timeline (rules → plan → build → review → done) with a moving marker. Animation uses only transform and opacity, and stops when you turn Motion off or your system asks for reduced motion. |
+| **Layout pass** | The header, character cards, PM chat, task list, notifications and the bottom button bar were rearranged: consistent spacing and nothing overlapping. On phones the cards are smaller, the toolbar scrolls sideways, and notifications don't cover content. |
+| **The screen stays still** | When a new turn, banner or list item appears, the part you are reading stays where it is. AI output and the PM chat only follow new lines while you are at the bottom; if you scroll up to read, they stay put and a "↓ New messages" button appears. Gauges have fixed sizes, so updates don't push the content below. |
+| **Demo in both languages** | [Chinese demo](https://ericchung24.github.io/socollab/), [English demo](https://ericchung24.github.io/socollab/en.html) (recorded from a whole run in English); 🌐 jumps to the other one. There is also a [launcher preview](https://ericchung24.github.io/socollab/launcher.html) to see the launcher before installing (Start doesn't really run anything there). |
+
 ## v0.8.1 fixes
 
 | What changed | In plain words |
@@ -54,7 +65,7 @@ At most 3 rounds of "build → review" (change it with `--rounds`). To swap role
 | Feature | In plain words |
 |---|---|
 | **Gemini joins** | Besides Claude Code and Codex, you can now use Google's **Gemini CLI**. All three AIs can plan/review or build, and all can split into sub-agents. When one runs out of quota, whichever of the other two still has quota takes over (the PM too). Gemini's character is an original **purple little star** drawn for this project (not Google's logo). Install checks, sign-in, multiple accounts, model choice, stop and cool-down work the same as for the other two. Options: `--lead gemini`, `--coder gemini`, `--gemini-workers 2`, `--gemini-model`, `--gemini-account`. |
-| **English interface** | The launcher and dashboard have a **🌐 English / 🌐 繁中** switch at the top right. Your choice is saved (in `~/.claude-codex-collab/settings.json`) and used next time. In English, terminal messages, the health check and the PDF close-out report are in English too, and the AIs and the PM are asked to reply in English. Option: `--lang en` or `--lang zh`. The translation uses a built-in phrase table, so a few phrases that aren't in it yet stay in Chinese. |
+| **English interface** | The launcher and dashboard have a **🌐 English / 🌐 繁中** switch at the top right. Your choice is saved (in `~/.claude-codex-collab/settings.json`) and used next time. In English, terminal messages, the health check and the PDF close-out report are in English too, and the AIs and the PM are asked to reply in English. Option: `--lang en` or `--lang zh`. (From v0.9 English mode is entirely English; see above.) |
 | **More models** | The model lists now include more mainstream models (14 Claude, 7 Codex, 14 Gemini), and you can also type a full model name. Sub-agents still use one tier lower than their main agent automatically. Run `node collab.mjs models` to see the list. |
 | **Old branding removed** | The leftover "Claude × Codex" label at the top left, in the PDF and in the docs is gone; it's all SoCollab now. |
 
