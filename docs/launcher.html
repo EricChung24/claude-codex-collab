@@ -202,6 +202,11 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
   body { margin: 0; font-size: 15px; line-height: 1.55; }
 
   @font-face { font-family: "CollabHuninn"; src: local("jf-openhuninn-2.1"), local("Huninn"), url("font/huninn.ttf") format("truetype"); font-display: swap; }
+  @font-face { font-family: "CollabSans"; src: url("font/sg-400.ttf") format("truetype"); font-weight: 100 449; font-display: swap; unicode-range: U+0000-024F, U+02B0-02FF, U+1E00-1EFF, U+2000-206F, U+20A0-20CF, U+2100-214F, U+2190-21FF, U+2212, U+2215, U+FEFF, U+FFFD; }
+  @font-face { font-family: "CollabSans"; src: url("font/sg-500.ttf") format("truetype"); font-weight: 450 549; font-display: swap; unicode-range: U+0000-024F, U+02B0-02FF, U+1E00-1EFF, U+2000-206F, U+20A0-20CF, U+2100-214F, U+2190-21FF, U+2212, U+2215, U+FEFF, U+FFFD; }
+  @font-face { font-family: "CollabSans"; src: url("font/sg-700.ttf") format("truetype"); font-weight: 550 900; font-display: swap; unicode-range: U+0000-024F, U+02B0-02FF, U+1E00-1EFF, U+2000-206F, U+20A0-20CF, U+2100-214F, U+2190-21FF, U+2212, U+2215, U+FEFF, U+FFFD; }
+  @font-face { font-family: "CollabMono"; src: url("font/jbm-400.ttf") format("truetype"); font-weight: 100 499; font-display: swap; unicode-range: U+0000-024F, U+02B0-02FF, U+1E00-1EFF, U+2000-206F, U+20A0-20CF, U+2100-214F, U+2190-21FF, U+2212, U+2215, U+FEFF, U+FFFD; }
+  @font-face { font-family: "CollabMono"; src: url("font/jbm-600.ttf") format("truetype"); font-weight: 500 900; font-display: swap; unicode-range: U+0000-024F, U+02B0-02FF, U+1E00-1EFF, U+2000-206F, U+20A0-20CF, U+2100-214F, U+2190-21FF, U+2212, U+2215, U+FEFF, U+FFFD; }
 
   :root, :root[data-x] {
     color-scheme: dark;
@@ -214,7 +219,7 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
     --on-bright: #050a16;
   }
   html { background: var(--bg); }
-  body { background: var(--bg); color: var(--ink); font-family: "CollabHuninn", "jf-openhuninn-2.1", "Huninn", "Segoe UI Variable Text", "Segoe UI", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif; }
+  body { background: var(--bg); color: var(--ink); font-family: "CollabSans", "CollabHuninn", "jf-openhuninn-2.1", "Huninn", "Segoe UI Variable Text", "Segoe UI", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif; }
   /* 背景：兩側的暖光和冷光，加上一張慢慢漂移的網格 */
   body::before { content: ""; position: fixed; inset: 0; z-index: -2; pointer-events: none;
     background:
@@ -232,7 +237,7 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
   ::selection { background: rgba(110, 231, 255, .3); }
   :focus-visible { outline: 2px solid var(--codex-hi); outline-offset: 2px; }
 
-  .brand { font-family: "CollabHuninn", "jf-openhuninn-2.1", "Huninn", "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif; font-weight: 600; letter-spacing: .01em; }
+  .brand { font-family: "CollabSans", "CollabHuninn", "jf-openhuninn-2.1", "Huninn", "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif; font-weight: 600; letter-spacing: .01em; }
   .brand .c1 { color: var(--claude); text-shadow: 0 0 18px rgba(255, 154, 90, .45); }
   .brand .c2 { color: var(--codex); text-shadow: 0 0 18px rgba(91, 140, 255, .5); }
   .brand .x { color: var(--muted); font-weight: 300; margin: 0 .2em; }
@@ -357,7 +362,7 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
   @keyframes fadeUp { from { opacity: 0; transform: translateY(10px); } }
 
   .card { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 18px 20px; margin: 14px 0; -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
-  .card h2 { font-family: "CollabHuninn", "jf-openhuninn-2.1", "Huninn", "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif; font-size: 19px; font-weight: 600; letter-spacing: .02em; margin: 0 0 12px; display: flex; align-items: center; gap: 10px; }
+  .card h2 { font-family: "CollabSans", "CollabHuninn", "jf-openhuninn-2.1", "Huninn", "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif; font-size: 19px; font-weight: 600; letter-spacing: .02em; margin: 0 0 12px; display: flex; align-items: center; gap: 10px; }
   .card h2 .n { font-size: 13px; width: 24px; height: 24px; display: inline-grid; place-items: center; border-radius: 7px; border: 1px solid var(--line2); color: var(--codex-hi); }
   .field { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
   .field > span { font-weight: 600; font-size: 14px; }
@@ -370,7 +375,7 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
   textarea, input[type=text] { width: 100%; font: inherit; color: var(--ink); padding: 9px 12px; border-radius: 10px; border: 1px solid var(--line2); background: rgba(5, 10, 22, .6); transition: border-color .2s, box-shadow .2s; }
   textarea:focus, input[type=text]:focus { outline: none; border-color: var(--codex-hi); box-shadow: 0 0 0 3px rgba(110, 231, 255, .16); }
   textarea { min-height: 104px; resize: vertical; }
-  input[type=text].mono, .mono { font-family: "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, "Noto Sans Mono CJK TC", monospace; font-size: 13px; }
+  input[type=text].mono, .mono { font-family: "CollabMono", "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, "Noto Sans Mono CJK TC", monospace; font-size: 13px; }
   .btn.danger { border-color: rgba(255, 93, 108, .7); color: #ffb3bb; background: rgba(255, 93, 108, .1); }
   .btn.danger:hover { background: rgba(255, 93, 108, .22); }
   .sel.danger select { border-color: rgba(255, 93, 108, .7); color: #ffb3bb; }
@@ -482,7 +487,7 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
   .prd-drop.over { border-color: var(--codex-hi); background: rgba(110, 231, 255, .08); color: var(--ink); }
   .prd-drop label.btn { cursor: pointer; }
   .prd-drop input[type=file] { display: none; }
-  #prd { min-height: 150px; margin-top: 8px; font-family: "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, "Noto Sans Mono CJK TC", monospace; font-size: 13px; }
+  #prd { min-height: 150px; margin-top: 8px; font-family: "CollabMono", "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, "Noto Sans Mono CJK TC", monospace; font-size: 13px; }
   .prd-view { margin-top: 8px; max-height: 460px; overflow: auto; padding: 12px 16px; border-radius: 10px; border: 1px solid var(--line2); background: rgba(5, 10, 22, .55); }
   .prd-info { margin-top: 6px; font-size: 13px; color: var(--muted); }
   .prd-info.warn { color: var(--review); }
@@ -493,7 +498,7 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
   .dirbox { position: fixed; inset: 0; z-index: 50; display: grid; place-items: center; background: rgba(3, 6, 14, .7); }
   .dirbox[hidden] { display: none; }
   .dirbox .in { width: min(560px, 94vw); max-height: 80vh; display: flex; flex-direction: column; gap: 10px; background: var(--card); border: 1px solid var(--line2); border-radius: 16px; padding: 16px; }
-  .dirbox .cur { font-family: "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, "Noto Sans Mono CJK TC", monospace; font-size: 13px; word-break: break-all; color: var(--codex-hi); }
+  .dirbox .cur { font-family: "CollabMono", "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, "Noto Sans Mono CJK TC", monospace; font-size: 13px; word-break: break-all; color: var(--codex-hi); }
   .dirbox ul { list-style: none; margin: 0; padding: 0; overflow: auto; flex: 1; border: 1px solid var(--line); border-radius: 10px; }
   .dirbox li button { width: 100%; text-align: left; font: inherit; font-size: 14px; color: var(--ink); background: none; border: 0; border-bottom: 1px solid var(--line); padding: 7px 12px; cursor: pointer; }
   .dirbox li button:hover { background: rgba(110, 231, 255, .08); }
@@ -504,7 +509,7 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
   .acc.claude { border-top: 2px solid var(--claude); }
   .acc.codex { border-top: 2px solid var(--codex); }
   .acc.gemini { border-top: 2px solid var(--gemini); }
-  .acc .who { display: flex; align-items: center; gap: 10px; font-family: "CollabHuninn", "jf-openhuninn-2.1", "Huninn", "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif; font-size: 18px; font-weight: 600; }
+  .acc .who { display: flex; align-items: center; gap: 10px; font-family: "CollabSans", "CollabHuninn", "jf-openhuninn-2.1", "Huninn", "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif; font-size: 18px; font-weight: 600; }
   .acc .who .mini { width: 34px; height: 34px; }
   .acc.claude .who { color: var(--claude); } .acc.codex .who { color: var(--codex); } .acc.gemini .who { color: var(--gemini); }
   .acc .st { font-size: 14px; min-height: 1.5em; display: flex; gap: 8px; align-items: baseline; }
@@ -516,7 +521,7 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
   .acc .st.miss .led { background: var(--bad, #ff5d73); box-shadow: 0 0 10px var(--bad, #ff5d73); }
   .acc .fix { font-size: 13px; line-height: 1.6; color: var(--muted); border-left: 2px solid var(--review); padding: 4px 0 4px 10px; }
   .acc .fix b { color: var(--text); font-weight: 600; }
-  .acc .fix code { display: block; font-family: "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, "Noto Sans Mono CJK TC", monospace; color: var(--codex-hi); background: rgba(255,255,255,.04); border-radius: 6px; padding: 3px 8px; margin: 3px 0; word-break: break-all; user-select: all; }
+  .acc .fix code { display: block; font-family: "CollabMono", "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, "Noto Sans Mono CJK TC", monospace; color: var(--codex-hi); background: rgba(255,255,255,.04); border-radius: 6px; padding: 3px 8px; margin: 3px 0; word-break: break-all; user-select: all; }
   #acc-cmd.err { border-color: var(--review); }
   @keyframes blinkLed { 50% { opacity: .2; } }
   .acc .row { display: flex; gap: 8px; flex-wrap: wrap; }
@@ -530,7 +535,7 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
   .btn.sm { padding: 6px 12px; font-size: 14px; }
   .btn.bad { color: #ffb3bb; }
   .btn:disabled { opacity: .45; cursor: default; }
-  .btn.go { font-family: "CollabHuninn", "jf-openhuninn-2.1", "Huninn", "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif; font-size: 19px; letter-spacing: .04em; padding: 13px 34px; border: 0; color: #fff;
+  .btn.go { font-family: "CollabSans", "CollabHuninn", "jf-openhuninn-2.1", "Huninn", "Bahnschrift", "DIN Alternate", "Segoe UI Variable Display", "Noto Sans TC", "Microsoft JhengHei", system-ui, sans-serif; font-size: 19px; letter-spacing: .04em; padding: 13px 34px; border: 0; color: #fff;
     background: linear-gradient(100deg, #ff8a4c, #c4609a 48%, #5b8cff); background-size: 180% 100%;
     box-shadow: 0 10px 34px -10px rgba(150, 110, 255, .8), inset 0 1px 0 rgba(255, 255, 255, .25); animation: goShift 5s ease-in-out infinite alternate; }
   .btn.go:not(:disabled):hover { box-shadow: 0 14px 40px -8px rgba(150, 110, 255, 1), inset 0 1px 0 rgba(255, 255, 255, .3); transform: translateY(-2px); }
@@ -542,7 +547,7 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
 
   .msg { min-height: 1.4em; margin-top: 10px; font-size: 14px; }
   .msg.err { color: var(--bad); } .msg.ok { color: var(--ok); }
-  pre { margin: 10px 0 0; padding: 12px 14px; white-space: pre-wrap; word-break: break-word; font: 13px/1.6 "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, "Noto Sans Mono CJK TC", monospace; background: rgba(5, 10, 22, .65); border: 1px solid var(--line); border-radius: 12px; max-height: 380px; overflow: auto; }
+  pre { margin: 10px 0 0; padding: 12px 14px; white-space: pre-wrap; word-break: break-word; font: 13px/1.6 "CollabMono", "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, "Noto Sans Mono CJK TC", monospace; background: rgba(5, 10, 22, .65); border: 1px solid var(--line); border-radius: 12px; max-height: 380px; overflow: auto; }
   .card.resume { border-color: rgba(255, 200, 87, .6); box-shadow: 0 0 0 1px rgba(255, 200, 87, .2), 0 10px 40px -16px rgba(255, 200, 87, .5); }
   .card.job { border-color: rgba(110, 231, 255, .5); }
   .job a { color: var(--codex-hi); font-weight: 700; }
@@ -587,7 +592,7 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
   .stp:hover:not(:disabled) { background: rgba(110, 231, 255, .12); }
   .stp:active:not(:disabled) { transform: scale(.88); }
   .stp:disabled { opacity: .3; cursor: default; }
-  .stepper output { min-width: 40px; text-align: center; font: 700 18px/36px "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, "Noto Sans Mono CJK TC", monospace; border-left: 1px solid var(--line2); border-right: 1px solid var(--line2); display: inline-block; }
+  .stepper output { min-width: 40px; text-align: center; font: 700 18px/36px "CollabMono", "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, "Noto Sans Mono CJK TC", monospace; border-left: 1px solid var(--line2); border-right: 1px solid var(--line2); display: inline-block; }
   .stepper output.up { animation: rollUp .28s cubic-bezier(.2, .9, .3, 1.3); }
   .stepper output.down { animation: rollDown .28s cubic-bezier(.2, .9, .3, 1.3); }
   @keyframes rollUp { from { transform: translateY(12px); opacity: 0; } }
@@ -683,8 +688,8 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
   :root {
     --fs-2xs: 11px; --fs-xs: 12px; --fs-sm: 13px; --fs-md: 14px; --fs-base: 15px; --fs-lg: 17px; --fs-xl: 20px;
     --lh-tight: 1.25; --lh-body: 1.6;
-    --mono: "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, "Noto Sans Mono CJK TC", monospace;
-    --num: "Bahnschrift", "DIN Alternate", "SF Pro Display", "Segoe UI Variable Display", -apple-system, "Segoe UI", Roboto, "Noto Sans", system-ui, sans-serif;
+    --mono: "CollabMono", "Cascadia Code", "Cascadia Mono", Consolas, ui-monospace, "Noto Sans Mono CJK TC", monospace;
+    --num: "CollabMono", "Bahnschrift", "DIN Alternate", "SF Pro Display", "Segoe UI Variable Display", -apple-system, "Segoe UI", Roboto, "Noto Sans", system-ui, sans-serif;
   }
   body { font-size: var(--fs-base); line-height: var(--lh-body); -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; font-kerning: normal; }
   h1, h2, h3, h4 { line-height: var(--lh-tight); }

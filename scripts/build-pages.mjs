@@ -166,4 +166,15 @@ const sub = font.webSubset([...cps]);
 writeFileSync(path.join(root, "docs", "font", "huninn.ttf"), sub);
 writeFileSync(path.join(root, "docs", "font", "OFL.txt"), readFileSync(path.join(root, "fonts", "OFL.txt")));
 console.log(`字型：docs/font/huninn.ttf（${Math.round(sub.length / 1024)} KB）`);
+// 英文字和數字的字型：Space Grotesk 整個檔案照搬（保留字距微調），JetBrains Mono 只留拉丁字母和數字
+for (const [web, file] of [["sg-400.ttf", "SpaceGrotesk-Regular.ttf"], ["sg-500.ttf", "SpaceGrotesk-Medium.ttf"], ["sg-700.ttf", "SpaceGrotesk-Bold.ttf"]]) writeFileSync(path.join(root, "docs", "font", web), readFileSync(path.join(root, "fonts", file)));
+const latin = [];
+for (let c = 0x20; c <= 0x24f; c++) latin.push(c);
+for (let c = 0x2000; c <= 0x21ff; c++) latin.push(c);
+for (const [web, file] of [["jbm-400.ttf", "JetBrainsMono-Regular.ttf"], ["jbm-600.ttf", "JetBrainsMono-SemiBold.ttf"]]) {
+  const f = loadFont(readFileSync(path.join(root, "fonts", file)), file);
+  writeFileSync(path.join(root, "docs", "font", web), f.webSubset(latin));
+}
+writeFileSync(path.join(root, "docs", "font", "OFL-SpaceGrotesk.txt"), readFileSync(path.join(root, "fonts", "OFL-SpaceGrotesk.txt")));
+writeFileSync(path.join(root, "docs", "font", "OFL-JetBrainsMono.txt"), readFileSync(path.join(root, "fonts", "OFL-JetBrainsMono.txt")));
 rmSync(tmp, { recursive: true, force: true });
