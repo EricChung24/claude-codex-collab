@@ -24,6 +24,10 @@ function fakeWorld({ server, stored } = {}) {
     createGain() { return node(); }
     createStereoPanner() { return node(); }
     createDynamicsCompressor() { return node(); }
+    get sampleRate() { return 48000; }
+    createBuffer(ch, n) { return { getChannelData: () => new Float32Array(n) }; }
+    createBufferSource() { return { buffer: null, connect() {}, start() {}, stop() {} }; }
+    createBiquadFilter() { return { type: "", frequency: param(), Q: param(), connect() {} }; }
     createOscillator() {
       made.osc++;
       return { type: "", frequency: param(), connect() {}, start() {}, stop() {} };
