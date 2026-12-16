@@ -13,6 +13,37 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const tmp = mkdtempSync(path.join(os.tmpdir(), "collab-pages-"));
 const ws = path.join(tmp, "demo");
 mkdirSync(path.join(ws, ".collab"), { recursive: true });
+// 展示「文件」視窗：放一份小小的 PRD（有表格、清單、流程圖），按右上角「📄 文件」就看得到排好版的樣子
+writeFileSync(path.join(ws, ".collab", "PRD.md"), [
+  "# Hello 網頁 PRD",
+  "",
+  "## 1. 目標",
+  "做一個打開就能看到**今天日期**的小網頁，手機和電腦都好看。",
+  "",
+  "## 2. 使用者",
+  "| 角色 | 想做的事 | 優先 |",
+  "| --- | --- | :---: |",
+  "| 訪客 | 看今天是幾月幾號 | 高 |",
+  "| 自己 | 練習寫網頁 | 中 |",
+  "",
+  "## 3. 功能",
+  "- [x] 頁面標題",
+  "- [ ] 顯示今天的日期（例如 `2026/12/16 星期三`）",
+  "- [ ] 簡單的樣式",
+  "  - 深色背景",
+  "  - 字要大",
+  "",
+  "## 4. 流程",
+  "```mermaid",
+  "flowchart LR",
+  "  A[打開網頁] --> B{有 JavaScript?}",
+  "  B -- 有 --> C[顯示今天日期]",
+  "  B -- 沒有 --> D[顯示提示文字]",
+  "```",
+  "",
+  "> 不做：登入、後端、存資料。",
+  "",
+].join("\n"), "utf8");
 
 // 展示：子代理分 3 個分身；第 6 棒 Codex「沒額度」，自動換 Claude 接手（右邊的小雲變成第二隻小章魚）
 const child = spawn(process.execPath, [path.join(root, "collab.mjs"), "--mock", "--no-open", "--auto-close", "--auto-switch", "--workers", "3", "--port", "7799", "-w", ws, "做一個顯示今天日期的 hello 網頁"], {
