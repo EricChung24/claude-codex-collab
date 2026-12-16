@@ -25,6 +25,7 @@ import { fileDiff } from "./lib/diff.mjs";
 import { Journal, describeChanges, diffSnapshots, snapshot } from "./lib/journal.mjs";
 import { DEFAULT_PROTECT, findProtected, parseProtect } from "./lib/protect.mjs";
 import { CLARIFY_ROUNDS, chatPrompt, clarifyPrompt, milestonePrompt, mergeTasks, mockPm, parseChat, parseClarify, parseTasks, stripFenced, taskBlock } from "./lib/pm.mjs";
+import { MAX_WORKERS, SUBTASK_ASK, copyWorkspace, mergeBack, parseSubtasks, releaseAll, workerPrompt, workerRoot } from "./lib/workers.mjs";
 import { BUILTIN_SECRET_FILES, SECRET_FILE_EXCEPTIONS, SECRET_RULES, redact, scanChangedFiles } from "./lib/secrets.mjs";
 
 const HELP = `
@@ -39,6 +40,8 @@ const HELP = `
   --workspace, -w <資料夾>   兩位 AI 一起工作的資料夾（預設 .\\workspace，不存在會自動建立）
   --rounds, -r <數字>        最多「實作→審查」幾輪（預設 3）
   --swap                     角色互換：Codex 規劃/審查，Claude 實作
+  --lead claude|codex        誰規劃/審查；--coder claude|codex 誰實作（可以兩個都用同一個 AI）
+  --workers <2-6>            實作時分成幾個子代理同時做（各用一份副本，做完合併回來）
   --perm <full|workspace|edits>  兩位 AI 的權限（預設 full 全開：不會停下來問，可以改檔案、跑指令）
                              workspace：可以改檔案、跑指令，但 Codex 只能改工作資料夾、Claude 保留它自己的檢查
                              edits：只能改檔案，不能跑指令（最保守）
@@ -98,6 +101,8 @@ try {
       workspace: { type: "string", short: "w", default: "workspace" },
       rounds: { type: "string", short: "r" },
       swap: { type: "boolean", default: false },
+      lead: { type: "string" },
+      coder: { type: "string" },
       "allow-shell": { type: "boolean", default: false },
       perm: { type: "string" },
       "claude-model": { type: "string" },
@@ -111,6 +116,7 @@ try {
       "auto-switch": { type: "boolean", default: false },
       "check-url": { type: "string" },
       spec: { type: "boolean", default: false },
+      workers: { type: "string", default: "0" },
       "auto-close": { type: "boolean", default: false },
       port: { type: "string", default: "7788" },
       "no-dashboard": { type: "boolean", default: false },
@@ -219,6 +225,7 @@ if (v.help || (!goal && !v.resume)) {
 }
 
 const timeoutMin = Math.max(1, Number(v.timeout) || 20);
+const workersN = Math.min(MAX_WORKERS, Math.max(0, Number.parseInt(v.workers, 10) || 0)); // 0 或 1 = 不分身
 const workspace = path.resolve(v.workspace);
 
 // 安全檢查：不要讓兩位 AI 在你的整個家目錄或磁碟根目錄裡工作
@@ -508,8 +515,9 @@ if (v.resume) {
   appendFileSync(logMd, `\n**（${new Date().toLocaleString("zh-TW", { hour12: false })} 接著上次繼續）**\n`, "utf8");
 } else {
   runId = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14) + "-" + randomBytes(2).toString("hex");
-  leadName = v.swap ? "Codex" : "Claude";
-  coderName = v.swap ? "Claude" : "Codex";
+  const pick = (x) => (/^claude$/i.test(x ?? "") ? "Claude" : /^codex$/i.test(x ?? "") ? "Codex" : null);
+  leadName = pick(v.lead) ?? (v.swap ? "Codex" : "Claude");
+  coderName = pick(v.coder) ?? (v.lead && !v.coder ? (leadName === "Claude" ? "Codex" : "Claude") : v.swap ? "Claude" : "Codex");
   maxRounds = Math.max(1, Number.parseInt(v.rounds ?? "3", 10) || 3);
   journal.write({ type: "run_start", runId, goal, lead: leadName, coder: coderName, maxRounds, mock: v.mock, rulesHash, accounts: accountNames, models: modelInfo });
   const stamp = new Date().toLocaleString("zh-TW", { hour12: false });
@@ -535,7 +543,7 @@ let approvalDecision = null; // 儀表板按下的決定
 const LIVE = new Set(["running", "paused", "needs_approval", "needs_switch", "clarifying", "milestone"]);
 const isPaused = () => pauseWanted || existsSync(pauseFile);
 const publicState = () => ({
-  runId, goal, status, lead: lead?.name ?? leadName, coder: coder?.name ?? coderName, quotaAsk, benched, autoSwitch: v["auto-switch"], maxRounds, mock: v.mock, accounts: accountNames, models: modelInfo, perm: opts.perm, checkUrl: v["check-url"] ?? null,
+  runId, goal, status, lead: lead?.name ?? leadName, coder: coder?.name ?? coderName, quotaAsk, benched, autoSwitch: v["auto-switch"], maxRounds, mock: v.mock, accounts: accountNames, models: modelInfo, perm: opts.perm, workersMax: workersN, checkUrl: v["check-url"] ?? null,
   round: [...dashTurns].reverse().find((t) => t.round)?.round ?? 0,
   acks: { Claude: Boolean(acks.Claude), Codex: Boolean(acks.Codex) },
   pauseRequested: status === "running" && isPaused(),
@@ -738,7 +746,7 @@ function extraContext() {
 }
 
 function ackPrompt(me, other) {
-  return `你是 ${me.name}，等一下會和另一位 AI（${other.name}）合作。
+  return `你是 ${me.name}，等一下會和另一位 AI（${other === me ? `另一個 ${other.name}，各開各的對話、分工不同` : other.name}）合作。
 目標：${goal}
 開始工作前，請先打開 .collab/RULES.md，完整讀過一次（這一輪只讀，不要改任何檔案）。
 然後用三到五點，條列你會遵守的重點。
@@ -755,7 +763,7 @@ function planPrompt() {
 1. 先看看資料夾裡現在有什麼。
 2. 寫出實作計畫：步驟、要建立或修改的檔案、驗收標準（怎樣算做完）。${existsSync(specFile) ? "計畫要照規格書（SPEC.md）。" : ""}
 3. 這一輪不要自己改任何檔案。
-4. 附上任務清單，每項一行、用「- [ ] 任務」的格式，每項小到一輪做得完（已經有清單就沿用並補齊）。
+4. 附上任務清單，每項一行、用「- [ ] 任務」的格式，每項小到一輪做得完（已經有清單就沿用並補齊）。${workersN > 1 ? SUBTASK_ASK(workersN) : ""}
 最後用一段「給 ${coder.name} 的指示：」開頭的文字，清楚交代對方要做什麼。`;
 }
 
@@ -784,7 +792,7 @@ ${lastSite ? `\n實作完之後，用真的瀏覽器打開網站檢查的結果�
 請親自打開相關檔案檢查，對照目標和你先前定的驗收標準。這一輪不要自己改任何檔案。
 附上更新後的任務清單（「- [x]」做完的、「- [ ]」還沒做的），放在 APPROVED 之前。
 - 如果全部都符合：簡短說明理由，並在回覆的「最後一行」只寫 APPROVED 這個字。
-- 如果還有問題：列出具體要修正的項目給 ${coder.name}，不要寫 APPROVED。`;
+- 如果還有問題：列出具體要修正的項目給 ${coder.name}，不要寫 APPROVED。${workersN > 1 ? `\n（只有不通過時才需要拆子任務）${SUBTASK_ASK(workersN)}` : ""}`;
 }
 
 const lastLineIs = (text, word) => {
@@ -851,9 +859,12 @@ async function runTurn(agent, role, prompt, round) {
   if (isPaused()) turnCtl.abort();
   let res;
   try {
-    res = v.mock
-      ? await runMock({ role, prompt, cwd: workspace, say, logFile, roundNo: round, signal: turnCtl.signal })
-      : await agent.run({ role, prompt, cwd: workspace, opts, say, logFile, signal: turnCtl.signal });
+    const subs = role === "code" && workersN > 1 ? nextSubtasks : [];
+    res = subs.length >= 2
+      ? await runWorkers(agent, prompt, subs, dt, say, logFile, round, turnCtl.signal)
+      : v.mock
+        ? await runMock({ role, prompt, cwd: workspace, say, logFile, roundNo: round, signal: turnCtl.signal })
+        : await agent.run({ role, prompt, cwd: workspace, opts, say, logFile, signal: turnCtl.signal });
   } catch (err) {
     res = { ok: false, exitCode: null, text: "", error: `程式錯誤：${err?.message ?? err}` };
   }
@@ -1276,6 +1287,7 @@ const fmtSecs = (s) => (s >= 60 ? `${Math.floor(s / 60)} 分 ${s % 60} 秒` : `$
 
 async function finish(finalStatus, message) {
   clearInterval(stopWatcher);
+  if (finalStatus !== "stopped" && finalStatus !== "failed") releaseAll(runId); // 停止或失敗時留著，--resume 會重新分身
   status = finalStatus;
   summary = buildSummary();
   journal.write({ type: "run_end", runId, status: finalStatus, summary });
@@ -1394,7 +1406,7 @@ async function drainPm() {
     const name = pmName ?? origRoles.lead;
     const prompt = chatPrompt({
       agentName: name, goal, spec: readIf(specFile, 4000), status, phase: phaseText(), tasks, recent: recentForPm(),
-      chat: pmChat.slice(0, -1), question: msg.text, lead: lead.name, coder: coder.name, workers: "",
+      chat: pmChat.slice(0, -1), question: msg.text, lead: lead.name, coder: coder.name, workers: workersText(),
     });
     const res = await pmRun(prompt, mockPm("chat", { goal, question: msg.text, tasks }));
     pmBusy = false;
@@ -1577,7 +1589,71 @@ async function closeProject(final, message) {
   console.log(c(DIM, `交接文件：${handoffFile}`));
   await finish("closed", `${final ? "✔" : "△"} 已結案。${message}`);
 }
-function releaseWorkers() {}
+function workersText() {
+  const t = [...dashTurns].reverse().find((x) => x.workers?.length);
+  if (!t) return workersN > 1 ? `可以同時開 ${workersN} 個子代理，這次還沒分身` : "";
+  return `第 ${t.n} 棒分成 ${t.workers.length} 個子代理：` + t.workers.map((w) => `${w.i}.${w.title}（${w.status}）`).join("；");
+}
+function releaseWorkers() {
+  releaseAll(runId);
+}
+
+// ── 子代理：把實作拆給幾個迷你分身同時做 ──
+let nextSubtasks = []; // 下一個實作棒要拆的子任務（從規劃或審查的回覆拿）
+async function runWorkers(agent, prompt, subs, dt, say, logFile, round, signal) {
+  const root = path.join(workerRoot(runId), `turn-${String(dt.n).padStart(3, "0")}`);
+  const base = snapshot(workspace);
+  const subModel = v.mock ? "" : modelInfo[agent.name]?.sub || "";
+  const wopts = { ...opts, ...(agent.name === "Claude" ? { claudeModel: subModel || opts.claudeModel } : { codexModel: subModel || opts.codexModel }) };
+  dt.workers = subs.map((x, k) => ({ i: k + 1, title: x.title, status: "running", model: subModel, last: "" }));
+  say(`🧬 分成 ${subs.length} 個子代理同時做${subModel ? `（模型 ${subModel}）` : ""}：${subs.map((x, k) => `${k + 1}. ${x.title}`).join("　")}`);
+  journal.write({ type: "workers_start", runId, n: dt.n, subtasks: subs.map((x) => x.title), model: subModel });
+  const jobs = subs.map(async (sub, k) => {
+    const i = k + 1;
+    const w = dt.workers[k];
+    const dir = path.join(root, String(i));
+    try {
+      copyWorkspace(workspace, dir);
+    } catch (err) {
+      w.status = "failed";
+      return { i, ok: false, error: `複製資料夾失敗：${err?.message ?? err}` };
+    }
+    const wsay = (text, style) => {
+      const line = String(text).split(/\r?\n/).filter((l) => l.trim()).at(-1) ?? "";
+      if (line) w.last = redact(line).slice(0, 160);
+      say(String(text).split(/\r?\n/).map((l) => (l.trim() ? `［子${i}］${l}` : l)).join("\n"), style);
+    };
+    const p = workerPrompt({ base: prompt, sub, i, total: subs.length, others: subs.filter((_, j) => j !== k) });
+    let r;
+    try {
+      r = v.mock
+        ? await runMock({ role: "code", prompt: p, cwd: dir, say: wsay, logFile, roundNo: round, signal, workerIndex: i })
+        : await agent.run({ role: "code", prompt: p, cwd: dir, opts: wopts, say: wsay, logFile, signal });
+    } catch (err) {
+      r = { ok: false, error: String(err?.message ?? err) };
+    }
+    w.status = r.ok ? "ok" : r.stopped || signal.aborted ? "stopped" : "failed";
+    return { i, dir, ...r };
+  });
+  const results = await Promise.all(jobs);
+  if (signal.aborted) {
+    for (const w of dt.workers) if (w.status === "running") w.status = "stopped";
+    return { ok: false, stopped: true, text: "", error: "已中斷" };
+  }
+  const merged = mergeBack(workspace, results, base);
+  dt.workersMerged = { applied: merged.applied.length, conflicts: merged.conflicts };
+  journal.write({ type: "workers_end", runId, n: dt.n, results: results.map((r) => ({ i: r.i, ok: r.ok })), applied: merged.applied.map((a) => a.path), conflicts: merged.conflicts });
+  try {
+    rmSync(root, { recursive: true, force: true });
+  } catch {}
+  const quota = results.find((r) => !r.ok && looksOutOfQuota(`${r.error ?? ""}\n${r.text ?? ""}`));
+  const text = results.map((r) => `### 子代理 ${r.i}：${subs[r.i - 1].title}\n${r.ok ? r.text : `❌ ${String(r.error ?? "").split("\n")[0]}`}`).join("\n\n") +
+    `\n\n### 合併\n放回正本 ${merged.applied.length} 個檔案${merged.conflicts.length ? `；衝突（兩個分身改了同一個檔案，留先交的那份）：${merged.conflicts.map((c) => `${c.path}（留 ${c.kept ?? "-"} 號，沒採用 ${c.dropped} 號）`).join("、")}` : "，沒有衝突"}。`;
+  say(`🧬 子代理都回到 ${agent.name} 身上了：放回 ${merged.applied.length} 個檔案${merged.conflicts.length ? `，${merged.conflicts.length} 個衝突` : ""}`);
+  if (quota) return { ok: false, text, error: quota.error };
+  if (!results.some((r) => r.ok)) return { ok: false, text, error: results.map((r) => `子代理 ${r.i}：${String(r.error ?? "").split("\n")[0]}`).join("；") };
+  return { ok: true, exitCode: 0, text };
+}
 
 // ─────────────────────────────────────────────────────────
 // 主流程：讀規則 → 規劃 → (實作 → 審查) × N
@@ -1696,6 +1772,7 @@ if (step === 0) {
 while (Math.ceil(step / 2) <= maxRounds) {
   const round = Math.ceil(step / 2); // step 1,2 → 第 1 輪；3,4 → 第 2 輪
   if (step % 2 === 1) {
+    nextSubtasks = workersN > 1 ? parseSubtasks(fromLead, workersN) : [];
     fromCoder = (await turn("coder", "code", () => codePrompt(fromLead, round), round)).text;
   } else {
     const r = await turn("lead", "review", () => reviewPrompt(fromCoder, round), round);
