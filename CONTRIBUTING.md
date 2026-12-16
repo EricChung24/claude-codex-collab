@@ -43,6 +43,7 @@ npm test                      # 等於下面三行
 node scripts/test-server.mjs  # 儀表板伺服器：通行碼、只收本機、出錯不會整個關掉
 node scripts/test-smoke.mjs   # 需求案號、子代理、驗收、PDF 報告
 node scripts/test-stop.mjs    # 緊急停止和冷卻真的會關掉整串程式
+npm run test:english          # 英文模式：整個跑一次，終端機、檔案、PDF、畫面不能有任何中文（畫面部分要 jsdom）
 ```
 
 另外：

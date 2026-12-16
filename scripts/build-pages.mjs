@@ -1,4 +1,4 @@
-// 產生 GitHub Pages 用的展示頁：docs/index.html
+// 產生 GitHub Pages 用的展示頁：docs/index.html（中文）、docs/en.html（英文）、docs/launcher.html（啟動頁預覽）
 // 做法：在暫存資料夾用測試用的假 AI 真的跑一次（中途插一句話），
 // 拿它自動存下的報告，打開時自動重播；PDF 結案報告和粉圓體（只留用到的字）也一起放進 docs/。
 // 不連任何外部網站，也不含你的路徑或帳號。
@@ -13,95 +13,157 @@ import { loadFont } from "../lib/ttf.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const tmp = mkdtempSync(path.join(os.tmpdir(), "collab-pages-"));
-const ws = path.join(tmp, "demo");
-mkdirSync(path.join(ws, ".collab"), { recursive: true });
-// 展示「文件」視窗：放一份小小的 PRD（有表格、清單、流程圖），按右上角「📄 文件」就看得到排好版的樣子
-writeFileSync(path.join(ws, ".collab", "PRD.md"), [
-  "# Hello 網頁 PRD",
-  "",
-  "## 1. 目標",
-  "做一個打開就能看到**今天日期**的小網頁，手機和電腦都好看。",
-  "",
-  "## 2. 使用者",
-  "| 角色 | 想做的事 | 優先 |",
-  "| --- | --- | :---: |",
-  "| 訪客 | 看今天是幾月幾號 | 高 |",
-  "| 自己 | 練習寫網頁 | 中 |",
-  "",
-  "## 3. 功能",
-  "- [x] 頁面標題",
-  "- [ ] 顯示今天的日期（例如 `2026/12/16 星期三`）",
-  "- [ ] 簡單的樣式",
-  "  - 深色背景",
-  "  - 字要大",
-  "",
-  "## 4. 流程",
-  "```mermaid",
-  "flowchart LR",
-  "  A[打開網頁] --> B{有 JavaScript?}",
-  "  B -- 有 --> C[顯示今天日期]",
-  "  B -- 沒有 --> D[顯示提示文字]",
-  "```",
-  "",
-  "> 不做：登入、後端、存資料。",
-  "",
-].join("\n"), "utf8");
+const HOME_RE = [tmp, os.homedir()];
 
-// 展示：Claude、Codex、Gemini 各分 1 個子代理；第 6 棒 Codex「沒額度」，自動換 Claude 接手（右邊的小雲變成第二隻小章魚）
-const child = spawn(process.execPath, [path.join(root, "collab.mjs"), "--mock", "--no-open", "--auto-close", "--auto-switch", "--claude-workers", "1", "--codex-workers", "1", "--gemini-workers", "1", "--port", "7799", "-w", ws, "做一個顯示今天日期的 hello 網頁"], {
-  cwd: tmp,
-  env: { ...process.env, COLLAB_MOCK_DELAY: "600", COLLAB_MOCK_QUOTA: "Codex:6", COLLAB_DASH_LINGER_MS: "0", COLLAB_WORKER_DIR: path.join(tmp, "workers"), NO_COLOR: "1" },
-  stdio: ["ignore", "pipe", "inherit"],
-});
-// 跑到一半問 PM 一句，讓展示頁看得到 PM 對話框
-let out = "";
-child.stdout.on("data", (b) => (out += b));
-setTimeout(async () => {
-  const m = /http:\/\/127\.0\.0\.1:(\d+)\/\?t=([a-f0-9]+)/.exec(out);
-  if (!m) return;
-  try {
-    await fetch(`http://127.0.0.1:${m[1]}/api/pm?t=${m[2]}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: "現在做到哪裡了？" }) });
-  } catch {}
-}, 7000);
-// 第 4 棒（Codex 第一次實作）開始前插一句話，讓展示頁看得到「插話」
-setTimeout(() => writeFileSync(path.join(ws, ".collab", "NOTE.txt"), "標題請用「你好！」，字放大一點", "utf8"), 4500);
-const code = await new Promise((r) => child.on("exit", r));
-if (code !== 0) {
-  console.error(`展示用的執行沒有通過（結束碼 ${code}）`);
-  process.exit(1);
+// 每種語言的展示內容：英文版整個用英文跑一次（不是把中文翻過去），所以英文頁沒有中文
+const DEMO = {
+  zh: {
+    file: "index.html", pdf: "report.pdf", port: 7799,
+    goal: "做一個顯示今天日期的 hello 網頁",
+    note: "標題請用「你好！」，字放大一點",
+    ask: "現在做到哪裡了？",
+    prd: ["# Hello 網頁 PRD", "", "## 1. 目標", "做一個打開就能看到**今天日期**的小網頁，手機和電腦都好看。", "", "## 2. 使用者", "| 角色 | 想做的事 | 優先 |", "| --- | --- | :---: |", "| 訪客 | 看今天是幾月幾號 | 高 |", "| 自己 | 練習寫網頁 | 中 |", "", "## 3. 功能", "- [x] 頁面標題", "- [ ] 顯示今天的日期（例如 `2026/12/16 星期三`）", "- [ ] 簡單的樣式", "  - 深色背景", "  - 字要大", "", "## 4. 流程", "```mermaid", "flowchart LR", "  A[打開網頁] --> B{有 JavaScript?}", "  B -- 有 --> C[顯示今天日期]", "  B -- 沒有 --> D[顯示提示文字]", "```", "", "> 不做：登入、後端、存資料。", ""],
+  },
+  en: {
+    file: "en.html", pdf: "report-en.pdf", port: 7797,
+    goal: "Build a hello web page that shows today's date",
+    note: "Make the title say \"Hello!\" and a bit bigger",
+    ask: "Where are we now?",
+    prd: ["# Hello page PRD", "", "## 1. Goal", "A small page that shows **today's date** as soon as it opens, and looks good on phones and computers.", "", "## 2. Users", "| Role | Wants to | Priority |", "| --- | --- | :---: |", "| Visitor | See today's date | High |", "| Me | Practice building a page | Medium |", "", "## 3. Features", "- [x] Page title", "- [ ] Show today's date (for example `Wed, Dec 16 2026`)", "- [ ] Simple styling", "  - Dark background", "  - Large text", "", "## 4. Flow", "```mermaid", "flowchart LR", "  A[Open the page] --> B{JavaScript on?}", "  B -- yes --> C[Show today's date]", "  B -- no --> D[Show a hint]", "```", "", "> Out of scope: sign-in, back end, saving data.", ""],
+  },
+};
+
+async function runDemo(lang) {
+  const d = DEMO[lang];
+  const ws = path.join(tmp, "demo-" + lang);
+  mkdirSync(path.join(ws, ".collab"), { recursive: true });
+  // 展示「文件」視窗：放一份小小的 PRD（有表格、清單、流程圖）
+  writeFileSync(path.join(ws, ".collab", "PRD.md"), d.prd.join("\n"), "utf8");
+  // 展示：Claude、Codex、Gemini 各分 1 個子代理；第 6 棒 Codex「沒額度」，自動換 Claude 接手
+  const child = spawn(process.execPath, [path.join(root, "collab.mjs"), "--mock", "--no-open", "--auto-close", "--auto-switch", "--lang", lang, "--claude-workers", "1", "--codex-workers", "1", "--gemini-workers", "1", "--port", String(d.port), "-w", ws, d.goal], {
+    cwd: tmp,
+    env: { ...process.env, SOCOLLAB_LANG: lang, COLLAB_MOCK_DELAY: "600", COLLAB_MOCK_QUOTA: "Codex:6", COLLAB_DASH_LINGER_MS: "0", COLLAB_WORKER_DIR: path.join(tmp, "workers-" + lang), NO_COLOR: "1" },
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  // 跑到一半問 PM 一句，讓展示頁看得到 PM 對話框
+  let out = "";
+  child.stdout.on("data", (b) => (out += b));
+  setTimeout(async () => {
+    const m = /http:\/\/127\.0\.0\.1:(\d+)\/\?t=([a-f0-9]+)/.exec(out);
+    if (!m) return;
+    try {
+      await fetch(`http://127.0.0.1:${m[1]}/api/pm?t=${m[2]}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: d.ask }) });
+    } catch {}
+  }, 7000);
+  // 第 4 棒（Codex 第一次實作）開始前插一句話，讓展示頁看得到「插話」
+  setTimeout(() => writeFileSync(path.join(ws, ".collab", "NOTE.txt"), d.note, "utf8"), 4500);
+  const code = await new Promise((r) => child.on("exit", r));
+  if (code !== 0) {
+    console.error(`展示用的執行沒有通過（${lang}，結束碼 ${code}）`);
+    process.exit(1);
+  }
+  const dir = path.join(ws, ".collab", "reports");
+  const report = readdirSync(dir).filter((f) => f.endsWith(".html")).sort().at(-1);
+  let html = readFileSync(path.join(dir, report), "utf8");
+  // 結案訊息裡有「成果在：資料夾」：展示頁換成相對路徑
+  html = html.split(JSON.stringify(ws).slice(1, -1)).join("./demo").split(ws).join("./demo");
+  if (HOME_RE.some((x) => html.includes(x))) {
+    console.error("報告裡出現了本機路徑，不輸出");
+    process.exit(1);
+  }
+  const pdf = readdirSync(dir).filter((f) => f.endsWith(".pdf")).sort().at(-1);
+  if (!pdf) {
+    console.error("沒有產生 PDF 報告");
+    process.exit(1);
+  }
+  const pdfBuf = readFileSync(path.join(dir, pdf));
+  if (HOME_RE.some((x) => pdfBuf.includes(Buffer.from(x)))) console.warn("注意：PDF 裡可能有本機路徑（文字是壓縮過的，這裡只能粗略檢查）");
+  return { html, pdfBuf };
 }
-const dir = path.join(ws, ".collab", "reports");
-const report = readdirSync(dir).filter((f) => f.endsWith(".html")).sort().at(-1);
-let html = readFileSync(path.join(dir, report), "utf8");
-// 結案訊息裡有「成果在：資料夾」：展示頁換成相對路徑
-html = html.split(JSON.stringify(ws).slice(1, -1)).join("./demo").split(ws).join("./demo");
-if (html.includes(tmp) || html.includes(os.homedir())) {
-  console.error("報告裡出現了本機路徑，不輸出");
-  process.exit(1);
+
+// 中文頁和英文頁互相切換：🌐 按鈕換語言時，直接換到另一個語言跑出來的展示頁
+function langSwitch(me) {
+  const other = me === "zh" ? DEMO.en.file : DEMO.zh.file;
+  const head = "<script>(function(){try{var l=localStorage.getItem(\"socollab.lang\");" +
+    (me === "zh" ? "if(!l&&/^en/i.test(navigator.language||\"\"))l=\"en\";" : "") +
+    "if(l&&l.indexOf(\"" + me + "\")!==0)location.replace(\"" + other + "\"+location.hash);}catch(e){}})();</script>";
+  const tail = "<script>(function(){var prev=window.__LANG_SAVE__;window.__LANG_SAVE__=function(l){try{if(prev)prev(l);}catch(e){}if(String(l).indexOf(\"" + me + "\")!==0)location.replace(\"" + other + "\"+location.hash);};})();</script>";
+  return { head, tail };
 }
-html = html
-  .replace("<title>SoCollab 儀表板</title>", "<title>SoCollab 儀表板 · 展示</title>")
-  .replace("<script>\n", "<script>\nwindow.__AUTOPLAY__ = true;\n");
+
 mkdirSync(path.join(root, "docs"), { recursive: true });
-writeFileSync(path.join(root, "docs", "index.html"), html, "utf8");
-writeFileSync(path.join(root, "docs", ".nojekyll"), "", "utf8");
-// PDF 結案報告：展示頁的「下載報告（PDF）」用
-const pdf = readdirSync(dir).filter((f) => f.endsWith(".pdf")).sort().at(-1);
-if (!pdf) {
-  console.error("沒有產生 PDF 報告");
-  process.exit(1);
+const pages = {};
+for (const lang of ["zh", "en"]) {
+  const { html: raw, pdfBuf } = await runDemo(lang);
+  const sw = langSwitch(lang);
+  let html = raw
+    .replace("<title>SoCollab 儀表板</title>", lang === "en" ? "<title>SoCollab dashboard · demo</title>" : "<title>SoCollab 儀表板 · 展示</title>")
+    .replace("<head>", "<head>\n" + sw.head)
+    .replace("<script>\n", "<script>\nwindow.__AUTOPLAY__ = true;\n")
+    .replace(/<\/body>(?![\s\S]*<\/body>)/, sw.tail + "\n</body>");
+  if (lang === "en") html = html.replace(/<html lang="zh-Hant">/, '<html lang="en">').split('fetch("report.pdf"').join('fetch("' + DEMO.en.pdf + '"');
+  writeFileSync(path.join(root, "docs", DEMO[lang].file), html, "utf8");
+  writeFileSync(path.join(root, "docs", DEMO[lang].pdf), pdfBuf);
+  pages[lang] = html;
+  console.log(`完成：docs/${DEMO[lang].file}（${Math.round(html.length / 1024)} KB），docs/${DEMO[lang].pdf}（${Math.round(pdfBuf.length / 1024)} KB）`);
 }
-const pdfBuf = readFileSync(path.join(dir, pdf));
-if (pdfBuf.includes(Buffer.from(tmp)) || pdfBuf.includes(Buffer.from(os.homedir()))) console.warn("注意：PDF 裡可能有本機路徑（文字是壓縮過的，這裡只能粗略檢查）");
-writeFileSync(path.join(root, "docs", "report.pdf"), pdfBuf);
+writeFileSync(path.join(root, "docs", ".nojekyll"), "", "utf8");
+
+// 啟動頁預覽：真的開一次啟動頁，把它讀到的資料（範本、模型、帳號）存下來，
+// 展示頁用這些資料畫出來；按「開始」只會說明這是展示版，不會真的執行
+async function launcherPreview() {
+  const home = path.join(tmp, "home");
+  mkdirSync(home, { recursive: true });
+  const child = spawn(process.execPath, [path.join(root, "collab.mjs"), "ui", "--no-open", "--port", "7796"], {
+    cwd: tmp,
+    env: { ...process.env, HOME: home, USERPROFILE: home, NO_COLOR: "1", PATH: path.dirname(process.execPath) },
+    stdio: ["ignore", "pipe", "inherit"],
+  });
+  let out = "";
+  child.stdout.on("data", (b) => (out += b));
+  let m = null;
+  for (let i = 0; i < 100 && !m; i++) { await new Promise((r) => setTimeout(r, 100)); m = /http:\/\/127\.0\.0\.1:(\d+)\/\?t=([a-f0-9]+)/.exec(out); }
+  if (!m) { child.kill(); throw new Error("啟動頁沒有開起來"); }
+  const base = `http://127.0.0.1:${m[1]}`;
+  const t = m[2];
+  const get = async (p, q = "") => (await fetch(`${base}${p}?t=${t}${q}`)).text();
+  let page = await get("/");
+  const ws = path.join(home, "SoCollab", "my-project");
+  const data = {
+    "/api/info": await get("/api/info", "&w=" + encodeURIComponent(ws)),
+    "/api/models": await get("/api/models"),
+    "/api/accounts": await get("/api/accounts"),
+    "/api/wsprefs": await get("/api/wsprefs", "&w=" + encodeURIComponent(ws)),
+    "/api/wscheck": await get("/api/wscheck", "&w=" + encodeURIComponent(ws)),
+    "/api/recent": await get("/api/recent"),
+    "/api/newws": await get("/api/newws"),
+  };
+  child.kill();
+  // 本機路徑換成示意路徑
+  const scrub = (x) => [tmp, home, os.homedir()].reduce((acc, p) => acc.split(JSON.stringify(p).slice(1, -1)).join("~").split(p).join("~"), x);
+  for (const k in data) data[k] = scrub(data[k]);
+  page = scrub(page).split(t).join("demo");
+  const shim = "<script>(function(){var D=" + JSON.stringify(data).replace(/</g, "\\u003c") + ";" +
+    "var real=window.fetch;window.__DEMO__=true;" +
+    "window.fetch=function(u,o){var p=String(u).split(\"?\")[0];var m=(o&&o.method||\"GET\").toUpperCase();" +
+    "if(p.indexOf(\"/api/\")!==0)return real.apply(this,arguments);" +
+    "var body=m===\"GET\"?(D[p]||(p===\"/api/dirs\"?'{\"path\":\"~\",\"dirs\":[]}':\"{}\")):JSON.stringify({ok:false,error:document.documentElement.lang===\"en\"||/^en/.test(localStorage.getItem(\"socollab.lang\")||\"\")?\"This is a preview: nothing really runs here. On your own computer, run: node collab.mjs ui\":\"這是展示版，不會真的執行。請在自己的電腦用：node collab.mjs ui\"});" +
+    "return Promise.resolve(new Response(body,{status:200,headers:{\"content-type\":\"application/json\"}}));};})();</script>";
+  page = page.replace("<head>", "<head>\n" + shim).replace(/<title>[^<]*<\/title>/, "<title>SoCollab 啟動頁 · 展示</title>");
+  if (HOME_RE.some((x) => page.includes(x))) throw new Error("啟動頁預覽裡出現了本機路徑");
+  writeFileSync(path.join(root, "docs", "launcher.html"), page, "utf8");
+  console.log(`完成：docs/launcher.html（${Math.round(page.length / 1024)} KB）`);
+  return page;
+}
+const launcher = await launcherPreview();
+
 // 粉圓體：只留展示頁用到的字（整套 4.6 MB → 幾百 KB）
 const font = loadFont(readFileSync(path.join(root, "fonts", "Huninn-Regular.ttf")), "Huninn-Regular.ttf");
 const cps = new Set([..."0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ .,:;!?()[]{}'\"-_/+=*&%#@<>|~`$^，。、：；！？（）「」『』《》〈〉…—．・　％＋＝／"].map((c) => c.codePointAt(0)));
-for (const ch of html) cps.add(ch.codePointAt(0));
+for (const h of [pages.zh, pages.en, launcher]) for (const ch of h) cps.add(ch.codePointAt(0));
 mkdirSync(path.join(root, "docs", "font"), { recursive: true });
 const sub = font.webSubset([...cps]);
 writeFileSync(path.join(root, "docs", "font", "huninn.ttf"), sub);
 writeFileSync(path.join(root, "docs", "font", "OFL.txt"), readFileSync(path.join(root, "fonts", "OFL.txt")));
-console.log(`PDF：docs/report.pdf（${Math.round(pdfBuf.length / 1024)} KB），字型：docs/font/huninn.ttf（${Math.round(sub.length / 1024)} KB）`);
+console.log(`字型：docs/font/huninn.ttf（${Math.round(sub.length / 1024)} KB）`);
 rmSync(tmp, { recursive: true, force: true });
-console.log(`完成：docs/index.html（${Math.round(html.length / 1024)} KB）`);

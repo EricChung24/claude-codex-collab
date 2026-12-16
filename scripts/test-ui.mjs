@@ -4,7 +4,7 @@
 //   2. 重播時，任務清單、PM 對話、「沒額度先休息」照時間出現，不會一開始就是最後的樣子
 // SoCollab 本身不需要任何套件；這個測試要 jsdom，沒裝就跳過：
 //   npm i --no-save jsdom && node scripts/test-ui.mjs
-// 展示頁（docs/index.html）改了介面後要先重新產生：node scripts/build-pages.mjs
+// 展示頁（docs/index.html、docs/en.html）改了介面後要先重新產生：node scripts/build-pages.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";
 import os from "node:os";
@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 let JSDOM, VirtualConsole;
 try {
-  ({ JSDOM, VirtualConsole } = await import("jsdom"));
+  ({ JSDOM, VirtualConsole } = await import(process.env.JSDOM_DIR ? path.join(process.env.JSDOM_DIR, "node_modules/jsdom/lib/api.js") : "jsdom"));
 } catch {
   console.log("↷ 沒有安裝 jsdom，跳過畫面測試（要跑：npm i --no-save jsdom）");
   process.exit(0);
@@ -72,7 +72,8 @@ function leaks(doc) {
   return [...out];
 }
 
-const demo = readFileSync(path.join(ROOT, "docs", "index.html"), "utf8");
+// 英文模式看英文展示頁（docs/en.html，整個用英文跑出來的）
+const demo = readFileSync(path.join(ROOT, "docs", "en.html"), "utf8");
 
 // 1. 展示頁：結束的畫面（英文）
 {

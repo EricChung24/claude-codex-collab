@@ -1181,7 +1181,7 @@ async function runTurn(agent, role, prompt, round) {
   };
   const logFile = path.join(collabDir, agent.logName);
   appendFileSync(logFile, `\n--- ${runId} 第 ${n} 棒（${ROLE_LABEL[role]}） ---\n`);
-  if (got.length) say(`（收到你的插話 ${got.length} 則，已加進這一棒的工單）`, "dim");
+  if (got.length) say(L(`（收到你的插話 ${got.length} 則，已加進這一棒的工單）`, `(Got ${got.length} note${got.length === 1 ? "" : "s"} from you; added to this turn's ticket)`), "dim");
 
   // 這一棒自己的中斷開關：緊急停止會觸發它；暫停（冷卻）也會，但只停這一棒
   const turnCtl = new AbortController();

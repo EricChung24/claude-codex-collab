@@ -1,16 +1,100 @@
 {
   "templates": [
-    { "name": "開發新專案（網頁 App）", "goal": "從零做一個可以實際使用的網頁應用程式：[寫你要的功能，例如：記帳、預約、清單]。先規劃資料夾結構和功能清單，用最少的套件完成；要有 README 說明怎麼安裝、執行；畫面在手機和電腦都要好看；完成後實際打開確認沒有錯誤。", "rounds": 5, "swap": false },
-    { "name": "小工具 / 腳本", "goal": "寫一個小工具：[寫它要做什麼，例如：把資料夾裡的圖片批次改名、把 CSV 轉成 Excel]。用 Node.js 或 Python 單一檔案完成，要有使用說明（--help）、錯誤時給看得懂的訊息、附幾個範例；先用測試資料跑過一次確認正確。", "rounds": 3, "swap": false },
-    { "name": "學習筆記整理", "goal": "把這個資料夾裡的學習資料（筆記、講義、文字檔）整理成一份結構清楚的繁體中文學習筆記 NOTES.md：分章節、重點條列、名詞解釋、常見錯誤、自我測驗題（附答案）。不要刪改原始檔案。", "rounds": 2, "swap": false },
-    { "name": "形象網站 / 落地頁", "goal": "做一個單頁形象網站（index.html + style.css，不用外部框架）：[寫品牌或活動名稱與重點]。要有主視覺、特色介紹、常見問題、聯絡方式區塊；手機版要好看、載入快、有基本的 SEO 標籤。", "rounds": 3, "swap": false },
-    { "name": "API / 後端服務", "goal": "用 Node.js 做一個 REST API：[寫資源，例如：待辦事項的新增、查詢、修改、刪除]。資料先存在 JSON 檔；要有輸入檢查、清楚的錯誤回應、單元測試，以及 README 寫出每個 API 的用法和範例。", "rounds": 4, "swap": false },
-    { "name": "修 bug", "goal": "找出並修好這個資料夾裡的程式錯誤：[描述你看到的問題與重現步驟]。先寫一個能重現問題的測試，修好後所有測試都要通過，並說明原因。", "rounds": 4, "swap": false },
-    { "name": "重構整理", "goal": "在不改變功能的前提下，把重複或難懂的程式碼整理乾淨。先補上能保護現有功能的測試，再小步重構；最後列出改了什麼、為什麼。", "rounds": 3, "swap": false },
-    { "name": "補測試", "goal": "替這個資料夾裡現有的程式補上單元測試，涵蓋主要功能和邊界情況，不要改變原本的功能；說明怎麼執行測試。", "rounds": 3, "swap": false },
-    { "name": "寫 README / 文件", "goal": "讀懂這個資料夾裡的專案，寫一份給新手看的繁體中文 README.md：做什麼用、怎麼安裝、怎麼執行、常見問題，並附上專案結構說明。", "rounds": 2, "swap": false },
-    { "name": "資料整理 / 清洗", "goal": "整理這個資料夾裡的資料檔（CSV / Excel / JSON）：找出重複、缺漏、格式不一致的資料並修正，輸出一份乾淨的新檔案和一份說明改了哪些地方的報告；原始檔案不要動。", "rounds": 3, "swap": false },
-    { "name": "網站測試與修正", "goal": "用瀏覽器檢查這個網站（請在「要測的網址」填網址或 index.html），找出 JavaScript 錯誤、載入失敗的資源和版面問題，逐一修好，最後再檢查一次確認沒有錯誤。", "rounds": 3, "swap": false },
-    { "name": "單頁小網頁（練習）", "goal": "做一個顯示今天日期和現在時間的 hello 網頁（index.html，不用任何外部套件），手機也要好看", "rounds": 3, "swap": false }
+    {
+      "name": "開發新專案（網頁 App）",
+      "goal": "從零做一個可以實際使用的網頁應用程式：[寫你要的功能，例如：記帳、預約、清單]。先規劃資料夾結構和功能清單，用最少的套件完成；要有 README 說明怎麼安裝、執行；畫面在手機和電腦都要好看；完成後實際打開確認沒有錯誤。",
+      "rounds": 5,
+      "swap": false,
+      "name_en": "New project (web app)",
+      "goal_en": "Build a usable web app from scratch: [the features you want, e.g. budgeting, bookings, a list]. Plan the folder structure and feature list first, use as few packages as possible, include a README on how to install and run it, make it look good on phones and computers, and open it at the end to confirm there are no errors."
+    },
+    {
+      "name": "小工具 / 腳本",
+      "goal": "寫一個小工具：[寫它要做什麼，例如：把資料夾裡的圖片批次改名、把 CSV 轉成 Excel]。用 Node.js 或 Python 單一檔案完成，要有使用說明（--help）、錯誤時給看得懂的訊息、附幾個範例；先用測試資料跑過一次確認正確。",
+      "rounds": 3,
+      "swap": false,
+      "name_en": "Small tool / script",
+      "goal_en": "Write a small tool: [what it should do, e.g. batch-rename the pictures in a folder, turn a CSV into Excel]. One Node.js or Python file, with usage help (--help), clear error messages and a few examples; run it once on test data to confirm it works."
+    },
+    {
+      "name": "學習筆記整理",
+      "goal": "把這個資料夾裡的學習資料（筆記、講義、文字檔）整理成一份結構清楚的繁體中文學習筆記 NOTES.md：分章節、重點條列、名詞解釋、常見錯誤、自我測驗題（附答案）。不要刪改原始檔案。",
+      "rounds": 2,
+      "swap": false,
+      "name_en": "Study notes",
+      "goal_en": "Turn the study material in this folder (notes, handouts, text files) into one clearly structured English study guide, NOTES.md: chapters, key points as lists, terms explained, common mistakes, and self-test questions with answers. Don't change or delete the original files."
+    },
+    {
+      "name": "形象網站 / 落地頁",
+      "goal": "做一個單頁形象網站（index.html + style.css，不用外部框架）：[寫品牌或活動名稱與重點]。要有主視覺、特色介紹、常見問題、聯絡方式區塊；手機版要好看、載入快、有基本的 SEO 標籤。",
+      "rounds": 3,
+      "swap": false,
+      "name_en": "Brand site / landing page",
+      "goal_en": "Build a one-page site (index.html + style.css, no external frameworks): [brand or event name and key points]. Include a hero section, features, FAQ and contact; it should look good on phones, load fast and have basic SEO tags."
+    },
+    {
+      "name": "API / 後端服務",
+      "goal": "用 Node.js 做一個 REST API：[寫資源，例如：待辦事項的新增、查詢、修改、刪除]。資料先存在 JSON 檔；要有輸入檢查、清楚的錯誤回應、單元測試，以及 README 寫出每個 API 的用法和範例。",
+      "rounds": 4,
+      "swap": false,
+      "name_en": "API / back-end service",
+      "goal_en": "Build a REST API in Node.js: [the resource, e.g. create, read, update and delete to-dos]. Store data in a JSON file for now; include input checks, clear error responses, unit tests, and a README with each endpoint's usage and examples."
+    },
+    {
+      "name": "修 bug",
+      "goal": "找出並修好這個資料夾裡的程式錯誤：[描述你看到的問題與重現步驟]。先寫一個能重現問題的測試，修好後所有測試都要通過，並說明原因。",
+      "rounds": 4,
+      "swap": false,
+      "name_en": "Fix a bug",
+      "goal_en": "Find and fix the bug in this folder: [describe what you see and how to reproduce it]. First write a test that reproduces it; after the fix all tests must pass, and explain the cause."
+    },
+    {
+      "name": "重構整理",
+      "goal": "在不改變功能的前提下，把重複或難懂的程式碼整理乾淨。先補上能保護現有功能的測試，再小步重構；最後列出改了什麼、為什麼。",
+      "rounds": 3,
+      "swap": false,
+      "name_en": "Refactor",
+      "goal_en": "Clean up duplicated or hard-to-read code without changing behaviour. First add tests that protect the current behaviour, then refactor in small steps; finally list what changed and why."
+    },
+    {
+      "name": "補測試",
+      "goal": "替這個資料夾裡現有的程式補上單元測試，涵蓋主要功能和邊界情況，不要改變原本的功能；說明怎麼執行測試。",
+      "rounds": 3,
+      "swap": false,
+      "name_en": "Add tests",
+      "goal_en": "Add unit tests for the existing code in this folder, covering the main features and edge cases, without changing behaviour; explain how to run the tests."
+    },
+    {
+      "name": "寫 README / 文件",
+      "goal": "讀懂這個資料夾裡的專案，寫一份給新手看的繁體中文 README.md：做什麼用、怎麼安裝、怎麼執行、常見問題，並附上專案結構說明。",
+      "rounds": 2,
+      "swap": false,
+      "name_en": "Write a README / docs",
+      "goal_en": "Read the project in this folder and write a beginner-friendly English README.md: what it does, how to install it, how to run it, FAQ, and an overview of the project structure."
+    },
+    {
+      "name": "資料整理 / 清洗",
+      "goal": "整理這個資料夾裡的資料檔（CSV / Excel / JSON）：找出重複、缺漏、格式不一致的資料並修正，輸出一份乾淨的新檔案和一份說明改了哪些地方的報告；原始檔案不要動。",
+      "rounds": 3,
+      "swap": false,
+      "name_en": "Clean up data",
+      "goal_en": "Tidy the data files in this folder (CSV / Excel / JSON): find duplicates, gaps and inconsistent formats and fix them, then output a clean new file and a short report of what changed; leave the original files untouched."
+    },
+    {
+      "name": "網站測試與修正",
+      "goal": "用瀏覽器檢查這個網站（請在「要測的網址」填網址或 index.html），找出 JavaScript 錯誤、載入失敗的資源和版面問題，逐一修好，最後再檢查一次確認沒有錯誤。",
+      "rounds": 3,
+      "swap": false,
+      "name_en": "Test and fix a website",
+      "goal_en": "Check this website in a browser (put the address or index.html in \"Site to test\"), find JavaScript errors, resources that fail to load and layout problems, fix them one by one, then check again to confirm there are no errors."
+    },
+    {
+      "name": "單頁小網頁（練習）",
+      "goal": "做一個顯示今天日期和現在時間的 hello 網頁（index.html，不用任何外部套件），手機也要好看",
+      "rounds": 3,
+      "swap": false,
+      "name_en": "Single page (practice)",
+      "goal_en": "Build a hello page that shows today's date and the current time (index.html, no external packages), and make it look good on phones too"
+    }
   ]
 }

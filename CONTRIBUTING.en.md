@@ -43,6 +43,7 @@ npm test                      # same as the three lines below
 node scripts/test-server.mjs  # dashboard server: pass code, local only, an error doesn't close everything
 node scripts/test-smoke.mjs   # case IDs, sub-agents, approval, PDF report
 node scripts/test-stop.mjs    # emergency stop and cool-down really close the whole process tree
+npm run test:english          # English mode: a whole run; no Chinese in the terminal, files, PDF or screens (screens need jsdom)
 ```
 
 Also:
