@@ -21,7 +21,31 @@
                      通過：Claude 最後一行寫 APPROVED → 結束
 ```
 
-最多跑 3 輪「實作→審查」（可用 `--rounds` 調整）。想反過來（Codex 當主管、Claude 寫程式）就加 `--swap`。
+最多跑 3 輪「實作→審查」（可用 `--rounds` 調整）。想反過來（Codex 當主管、Claude 寫程式）就加 `--swap`；也可以兩個位置都用同一個 AI（`--lead claude --coder claude`）。
+
+**角色長相跟著 AI 走，不跟著職位走**：哪個位置用 Claude，那裡就是**橘色小章魚**；用 Codex 就是**小雲朵**（都是自己畫的原創角色）。所以有時會出現兩隻小章魚或兩朵小雲，畫面上會標 1號、2號，左邊永遠是「規劃・審查」，右邊永遠是「實作」。某一位沒額度、換另一個 AI 接手時，那個位置的角色會轉一圈「噗」地變身。
+
+## 這一版多了什麼（v0.5）
+
+| 功能 | 白話說明 |
+|---|---|
+| **PM 對話框** | 儀表板右邊有一位 PM。隨時問它「現在在幹嘛」，它用白話回答；說「標題改藍色」，它會轉告正在工作的 AI；說「馬上停、改方向」，它會打斷目前這一棒重來。PM 只能看、不能改檔案。PM 那位 AI 沒額度時，自動換另一位當 PM。 |
+| **規格書模式** | 開發方式選「📝 規格書」：PM 先分幾輪細問（每題有選項、預設值，也能自己打），右邊即時長出一份規格書草稿，可以直接改。滿意了按 **▶ 照規格書開發**，存成工作資料夾的 `SPEC.md`，之後每一棒都照它做；下次同一個資料夾會沿用。 |
+| **任務清單** | 規劃時會列出 `- [ ]` 任務清單，審查時打勾；儀表板有進度條。 |
+| **階段成果和結案** | 每次審查通過，PM 會用白話說明：做了什麼、有哪些功能、怎麼試用、已知限制、下一步建議。滿意按 **✔ 結案**（寫一份交接文件 `.collab/HANDOFF.md`、存報告、收掉子代理）；還想加功能就在框框裡打字按「繼續做」。結案後想再加：`node collab.mjs --resume -w 資料夾 "新的需求"`。 |
+| **子代理（分身）** | 「子代理」選 2～4：主管會把這一輪的工作拆成互不相干的幾份，工程師分裂成幾個迷你分身，各自拿一份資料夾副本同時做，做完把改的檔案放回正本（兩個分身改到同一個檔案時，留先交的，記下來給審查看）。分身用比主代理**低一階**的模型。畫面上分身會從角色身上彈出來，做完再飛回身體裡。 |
+| **選模型** | Claude、Codex 各有主代理和子代理的模型下拉選單；子代理預設低一階。每個工作資料夾會記住你的選擇。`node collab.mjs models` 看有哪些。 |
+| **沒額度自動換** | 某一位沒額度：跳出提示讓你選「換同一個 AI 的其他帳號」「換另一個 AI 接手」或「等它恢復」；勾「自動換」就不問。恢復後可以一鍵換回來。 |
+| **線上網站測試** | 填「要測的網址」（或 `index.html`），每次實作完用真的瀏覽器打開：截圖、記下錯誤，交給審查。只看不動，不填表單、不登入。第一次要 `node collab.mjs browser install`（會先問你）。 |
+| **報告的圖表** | 報告和儀表板有每一棒花的時間、改了幾行、誰做了多少的圖表。 |
+| **選工作資料夾** | 啟動頁可以瀏覽、選資料夾。 |
+| **專案指示、匯入規格或流程圖** | 啟動頁「專案指示」存成 `.collab/PROJECT.md`，每一棒都會看；也可以貼上或選擇 Markdown、Mermaid 流程圖檔（PDF、Word 請先複製文字貼上）。 |
+| **範本 12 個** | 開發新專案、小工具、學習筆記整理、形象網站、API、修 bug、重構、補測試、寫 README、資料整理、網站測試、練習用小網頁。 |
+| **內建協作規則** | RULES.md 預設就是目前常見的好做法：先寫計畫和驗收標準、小步修改、每步自己驗證、審查只退具體問題、不偷改測試、不擴大範圍。 |
+| **內建金鑰保護** | 規則裡寫好「金鑰不寫死、用環境變數、`.env` 不提交」等；`.env`、私鑰、雲端帳號設定一律算受保護檔案；每一棒改過的檔案會掃描像金鑰的字串，抓到就停下來問你；畫面、交接簿、報告裡出現的金鑰都會遮住。 |
+| **權限預設全開** | 兩位 AI 預設不會停下來問（可以改檔案、跑指令）。可以在下拉選單改成比較保守的。安全網一直都在：只能在工作資料夾、受保護檔案、一次刪很多檔、緊急停止。 |
+| **冷卻（暫停）** | 按「🧊 冷卻」：兩位 AI 馬上放下手上的工作，等你按「繼續」；剛剛那一棒會從頭重做。 |
+| **畫面** | 全息玻璃風格的儀表板，粒子特效會跟著階段變（見下面「畫面和動態效果」）。 |
 
 另外還有三個安全設計：
 
@@ -277,25 +301,37 @@ Remove-Item .\todo-app\.collab\PAUSE     # 繼續
 
 ### 畫面和動態效果
 
-啟動頁和儀表板是深色的科技風格，兩邊各有一個會動的標誌（都是自己畫的，不是官方 logo）：
+啟動頁和儀表板是深色的**全息玻璃風格**：毛玻璃卡片、細細發光的邊、四個角的括號、很淡的掃描線和網格，輪數是一個環狀儀表。兩邊各有一個會動的原創角色（不是官方 logo）：
 
-- **Claude 這邊是暖色的「恆星核心」**：杏橘色發光球，外面兩圈刻度環在轉，一顆小衛星繞著跑。
-- **Codex 這邊是冷色的「離子晶格」**：藍紫色六角形，裡面是點陣和一條上下掃描的光。
-- **中間一道能量光束**：光點從交棒的一方流向正在工作的一方。誰在做事，誰的標誌就轉得快、變亮；在等的那位會變暗、慢下來。
-- 選項都改成下拉選單；數字和標題用 Windows 內建的 Bahnschrift 字體。
+- **Claude：橘色小章魚**，觸手會擺、會眨眼。
+- **Codex：小雲朵**，會飄、會眨眼。
+- **中間一道能量光束**：光點從交棒的一方流向正在工作的一方。誰在做事，誰就亮起來；在等的那位會變暗。
+
+**粒子特效跟著階段換**（整頁背景一層，不擋按鈕）：
+
+| 階段 | 特效 |
+|---|---|
+| 規劃 | 思緒光點順著流場飄，靠近的會連成星座 |
+| 實作 | 從工程師身上噴出小方塊（程式碼碎片）；有分身時還有粉紅小光點 |
+| 修正（第 2 輪以後的實作） | 琥珀色小火花 |
+| 審查 | 一道綠色掃描光從左掃到右，掃過的地方亮起綠點 |
+| 冷卻 | 雪花慢慢飄下來 |
+| 沒額度 | 角色旁邊冒出 Zzz |
+| 規格書 | 問號泡泡往上飄 |
+| 階段成果 | 金色亮片 |
+| 通過、結案 | 彩帶煙火 |
+| 出錯、停止 | 紅色雜訊閃一下 |
+
+（粒子特效的氛圍參考了 3dskill.dev 那種深色背景、即時粒子流場的感覺，程式是自己寫的 2D canvas，沒有用它的程式或素材。）
 
 儀表板還會：
 
-- **接力球**：光束上那顆球會滾到正在工作的那一邊，換人時跳一下，那張卡片頂端有一道光一直掃過去。
-- **計時器和音量條**：正在工作的那位，名字下面顯示已經做了幾秒，旁邊的小音量條在跳；太久沒新輸出，音量條會變慢變淡。
-- **輸出一行一行冒出來**：新的那幾行會閃一下，最後有個閃爍的游標，框框自己平順地捲到最底。
-- **新東西滑進來**：新的一棒、時間軸的小方塊、操作紀錄的新一行，都會滑進來或亮一下。
-- **右下角小提示**：「Codex 接棒：實作中」、「第 4 棒改了 2 個檔案」、「驗收通過！」。
-- **驗收通過會撒彩帶**；停止或出錯時，狀態標籤會搖一下。
-- **最上面一條細細的進度條**：做完幾棒、大概還剩多少。
-- 按鈕滑過會浮起來、按下去會縮一下、有水波紋。
+- **接力球**：光束上那顆球會滾到正在工作的那一邊，換人時跳一下。
+- **子代理分裂**：分身從角色身上彈出來（像細胞分裂），各自顯示在做哪一份、最新一行；做完依序飛回身體，角色「咕嚕」一下。
+- **換人變身**：沒額度換 AI 時，那個位置的角色轉一圈變成另一個角色。
+- **計時器和音量條**、**輸出一行一行冒出來**、**右下角小提示**、**最上面的進度條**。
 
-右上角的「動態」按鈕可以整個關掉（啟動頁也有）。Windows 的「設定 → 協助工具 → 視覺效果 → 動畫效果」關掉時，預設也是關的。
+右上角的「動態」按鈕可以整個關掉（啟動頁也有）。系統設定要求「減少動態效果」時，預設也是關的；關掉後粒子完全不畫。
 
 ### 工單、報告、重播、通知
 
@@ -368,9 +404,15 @@ notepad .\todo-app\.collab\RULES.md
 | `-r 5` | 最多 5 輪「實作→審查」（預設 3） |
 | `--resume` | 讀收據，從上次停下的地方接著做 |
 | `--swap` | 角色互換：Codex 規劃/審查，Claude 實作 |
-| `--allow-shell` | 允許 Claude 實作時執行指令（預設關閉，只能改檔案） |
-| `--claude-model opus` | 指定 Claude 模型 |
-| `--codex-model 名稱` | 指定 Codex 模型 |
+| `--lead claude --coder claude` | 兩個位置用同一個 AI（兩隻小章魚；`codex` 就是兩朵小雲） |
+| `--workers 3` | 實作時最多分成 3 個子代理同時做（2～6） |
+| `--perm full` | 權限：`full` 全開（預設）、`workspace`、`edits`（只改檔案，最保守） |
+| `--spec` | 規格書模式（PM 先細問，按「照規格書開發」才開工） |
+| `--auto-close` | 做到一個段落就自動結案，不等你按 |
+| `--check-url index.html` | 每次實作完用真的瀏覽器檢查這個網址或檔案 |
+| `--auto-switch` | 沒額度時不問，直接換帳號或換另一個 AI |
+| `--claude-model opus` | 指定 Claude 模型（`--claude-sub-model` 指定子代理的） |
+| `--codex-model 名稱` | 指定 Codex 模型（`--codex-sub-model` 指定子代理的） |
 | `--claude-account 工作` | 這次用哪個 Claude 帳號（預設：`account use` 選的那個） |
 | `--codex-account 個人` | 這次用哪個 Codex 帳號 |
 | `--timeout 30` | 每一棒最多等 30 分鐘（預設 20） |
@@ -382,6 +424,8 @@ notepad .\todo-app\.collab\RULES.md
 | `doctor` | 健檢，不跑任務：`node collab.mjs doctor`（加 `-w 資料夾` 會一起檢查那個資料夾） |
 | `ui` | 打開啟動頁：`node collab.mjs ui` |
 | `account` | 管理帳號：`node collab.mjs account`（見上面「換帳號」） |
+| `models` | 看有哪些模型可選：`node collab.mjs models` |
+| `browser install` | 安裝網站測試要用的瀏覽器（會先問你）：`node collab.mjs browser install` |
 
 ### 用手機看（選用，有風險）
 
@@ -397,17 +441,19 @@ node collab.mjs --lan -w .\todo-app "..."
 
 ## 安全須知（請先讀）
 
-讓兩個 AI 在同一個資料夾裡改檔案，等於把鑰匙交給兩位新同事，所以預設很保守：
+讓兩個 AI 在同一個資料夾裡改檔案，等於把鑰匙交給兩位新同事。這一版照你的要求**權限預設全開**（不會一直停下來問），所以下面的安全網更重要：
 
-- **只用專用資料夾**：程式會拒絕把你的使用者主資料夾（`C:\Users\你`）或磁碟根目錄當工作資料夾。請不要指向放重要資料的資料夾。
-- **讀規則和規劃、審查時只能看**：Claude 只有讀檔工具（`--permission-mode dontAsk`）；Codex 是 `--sandbox read-only`。
-- **工程師只能改工作資料夾**：
-  - Codex 實作用 `--sandbox workspace-write`：只能寫工作資料夾，指令在 Codex 的 Windows 沙盒裡跑。
-  - Claude 實作用 `--permission-mode acceptEdits`：可以建立、修改檔案；**預設不能執行指令**。加 `--allow-shell` 才會開放（Claude Code 在原生 Windows 上沒有沙盒，所以預設關閉）。
-- **規則檔是「說好的」，不是「鎖住的」**：RULES.md 靠 AI 自己遵守；真正擋住越界的是上面的沙盒和權限設定。
-- **敏感檔案會先問你**：動到 `.env`、金鑰、`secrets\` 這類檔案，或一次刪很多檔，會停下來等你決定，還可以一鍵還原（見上面「受保護的檔案」）。
+- **只用專用資料夾**：程式會拒絕把你的使用者主資料夾（`C:\Users\你`、`/Users/你`）或磁碟根目錄當工作資料夾。請不要指向放重要資料的資料夾。
+- **權限三種**（啟動頁的下拉選單，或 `--perm`）：
+  - `full`（預設）：Claude 用 `--permission-mode bypassPermissions`、Codex 用 `--sandbox danger-full-access`，可以改檔案、跑指令、不會停下來問。Claude Code 官方文件提醒這個模式最好用在隔離的環境；在 Mac/Linux 上**不能用 root 或 sudo 執行**。
+  - `workspace`：可以改檔案、跑指令，但 Codex 只能寫工作資料夾（`--sandbox workspace-write`），Claude 保留它自己的檢查（`acceptEdits`）。
+  - `edits`：只能改檔案，不能跑指令（最保守）。
+- **讀規則、PM 一律只能看**：Claude 只給讀檔工具（`dontAsk`）、Codex 用 `--sandbox read-only`。PM 從不改檔案。
+- **不管哪一種權限都還在的安全網**：受保護的檔案（`.env`、金鑰、雲端帳號設定、`secrets/`）被動到會停下來問你，還能一鍵還原；一次刪很多檔案也會停；緊急停止隨時可按；每一棒改過的檔案會掃描像金鑰的字串。
+- **規則檔是「說好的」，不是「鎖住的」**：RULES.md 靠 AI 自己遵守；真正擋住越界的是上面的權限和安全網。
 - **想要能「後悔」**：受保護清單以外的檔案不會自動還原。在工作資料夾先 `git init` 並 commit 一次，AI 改壞了可以用 git 還原。儀表板可以看每一棒逐行改了什麼。
-- 每一棒都會用掉你方案的額度。讀規則每位 AI 每個任務只會讀一次（規則改了才重讀）。
+- **子代理**在系統暫存資料夾的副本裡工作，做完只把改過的檔案放回工作資料夾；任務完成或結案時副本會刪掉（緊急停止或出錯時會留著，方便接著做）。
+- 每一棒都會用掉你方案的額度；子代理是同時跑好幾個，用得比較快。讀規則每位 AI 每個任務只會讀一次（規則改了才重讀）。
 
 ---
 
@@ -429,7 +475,17 @@ claude-codex-collab\
 ├─ lib\doctor.mjs          健檢（node collab.mjs doctor）
 ├─ lib\accounts.mjs        換帳號：每個帳號一個資料夾，登入交給 claude / codex 自己
 ├─ lib\account-cli.mjs     node collab.mjs account 指令
-├─ lib\theme.mjs           深色科技風格、兩個動態標誌、能量光束（啟動頁和儀表板共用）
+├─ lib\theme.mjs           全息玻璃風格、小章魚和小雲朵、能量光束、階段粒子特效（啟動頁和儀表板共用）
+├─ lib\pm.mjs              PM：規格書的提問、聊天、階段成果說明、任務清單
+├─ lib\pmui.mjs            儀表板上的 PM 對話框、規格書、結案畫面、任務清單
+├─ lib\workers.mjs         子代理：拆工作、複製資料夾、合併回來
+├─ lib\secrets.mjs         內建金鑰規則、掃描、遮住金鑰
+├─ lib\models.mjs          模型清單、子代理「低一階」怎麼選
+├─ models.json             Claude 模型的名稱和高低順序（可以自己改）
+├─ lib\quota.mjs           判斷「沒額度」的訊息、大約幾點恢復
+├─ lib\sitecheck.mjs       用瀏覽器檢查網站（Playwright，只看不動）
+├─ lib\browser-cli.mjs     node collab.mjs browser 指令
+├─ lib\folders.mjs         啟動頁選資料夾
 ├─ dashboard-preview.html  儀表板展示（打開就自動重播一次模擬執行）
 ├─ docs\index.html         同一個展示，給 GitHub Pages 用
 ├─ scripts\build-pages.mjs 重新產生 docs\index.html（跑一次模擬，拿它的報告）
@@ -442,6 +498,10 @@ claude-codex-collab\
 ```
 .collab\
 ├─ RULES.md         規則（可以自己改）
+├─ PROJECT.md       專案指示（啟動頁填的）
+├─ IMPORTED.md      匯入的規格或流程圖
+├─ HANDOFF.md       結案時 PM 寫的交接文件
+├─ pm.log           PM 的原始輸出
 ├─ LOG.md           交接簿（給人看的）
 ├─ journal.jsonl    操作收據（給 --resume 用的，一行一筆）
 ├─ turns\           每一棒的完整回覆，和交給 AI 的工單（…-prompt.md）
@@ -454,6 +514,7 @@ claude-codex-collab\
 ├─ NOTE.txt         （你建立的）插話，程式讀到就收下並刪掉
 ├─ PAUSE            （你建立的）暫停，刪掉就繼續
 ├─ STOP             （你建立的）緊急停止
+├─ CLOSE            （你建立的）結案（等同按「✔ 結案」）
 ├─ claude.log       Claude 的原始輸出
 └─ codex.log        Codex 的原始輸出
 ```
@@ -461,8 +522,8 @@ claude-codex-collab\
 實際呼叫的指令（工單內容從 stdin 送進去，不放在命令列，避免中文和引號在 Windows 出問題）：
 
 ```text
-claude -p --output-format stream-json --verbose --tools Read[,Glob,Grep,Edit,Write] --permission-mode dontAsk|acceptEdits --no-session-persistence --strict-mcp-config
-codex exec --json --skip-git-repo-check --ephemeral --sandbox read-only|workspace-write -
+claude -p --output-format stream-json --verbose --tools Read,... --permission-mode dontAsk|acceptEdits|bypassPermissions [--model 名稱] --no-session-persistence --strict-mcp-config
+codex exec --json --skip-git-repo-check --ephemeral --sandbox read-only|workspace-write|danger-full-access [-m 名稱] -
 ```
 
 進階：可以用環境變數 `COLLAB_CLAUDE_BIN`、`COLLAB_CODEX_BIN`（或 `CLAUDE_BIN`、`CODEX_BIN`）指定兩個工具的完整路徑。
@@ -490,3 +551,16 @@ codex exec --json --skip-git-repo-check --ephemeral --sandbox read-only|workspac
 ## 另一種做法
 
 如果你想讓兩邊用「留言板」非同步溝通（例如你已經在用的 crosswalk），Claude Code 和 Codex 都可以把它加成 MCP 工具。這個專案走的是比較直接的路：由一支小程式當「主持人」，輪流叫兩位上台。儀表板、緊急停止、收據、先讀規則、操作紀錄（每個動作一行）、每一棒的工單、可以帶走的報告、敏感操作先問人和桌面通知這幾個設計，參考了 Union MCP 的想法，程式是重新寫的。
+
+---
+
+## 參考資料
+
+這一版的權限、模型、子代理和金鑰規則，是照這些官方文件和常見做法調整的（2026 年 12 月查的）：
+
+- Claude Code 權限模式（`--permission-mode`、bypassPermissions 的提醒）：https://code.claude.com/docs/en/permission-modes
+- Claude Code 指令選項（`--model`、`-p`、`--output-format`）：https://code.claude.com/docs/en/cli-reference
+- Claude Code 子代理（各自的對話、可以指定比較便宜的模型、可同時跑）：https://code.claude.com/docs/en/sub-agents
+- Codex 的沙盒和核准設定（read-only、workspace-write、danger-full-access）：https://developers.openai.com/codex/agent-approvals-security
+- 用 gitleaks 防止金鑰外洩（掃描時機、不要用 --no-verify 跳過、外洩時先撤銷金鑰）：https://flaviocopes.com/gitleaks/
+- 粒子特效的氛圍參考：https://www.3dskill.dev/#collection（只參考感覺，沒有用它的程式或素材）
