@@ -1,8 +1,21 @@
-# Claude × Codex 協作
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/socollab-logo-light.png">
+    <img src="assets/socollab-logo.png" alt="SoCollab" width="420">
+  </picture>
+</p>
+
+<p align="center"><b>繁體中文</b> | <a href="README.en.md">English</a></p>
+
+<p align="center"><b>SoCollab：讓 Claude Code 和 Codex 一起把事情做完</b><br>
+一個 Claude Code × OpenAI Codex 的協作工具：一位規劃審查、一位動手寫，做到驗收通過為止。<br>
+<a href="https://ericchung24.github.io/socollab/">線上展示</a> ・ <a href="#歡迎一起開發">歡迎一起開發</a> ・ <a href="LICENSE">MIT 授權</a></p>
+
+# SoCollab
 
 一個指令，讓 **Claude Code** 和 **OpenAI Codex** 兩個終端機 AI 一起完成同一個目標，並且用**瀏覽器儀表板**即時看兩位在做什麼。
 
-**先看畫面：** [線上展示](https://ericchung24.github.io/claude-codex-collab/)（用一次模擬執行的真實紀錄重播，不用安裝，手機也能看）
+**先看畫面：** [線上展示](https://ericchung24.github.io/socollab/)（重播一次示範任務的真實紀錄，不用安裝，手機也能看；右上角可以下載範例 PDF 結案報告）
 
 ## 它怎麼運作（比喻）
 
@@ -25,7 +38,34 @@
 
 **角色長相跟著 AI 走，不跟著職位走**：哪個位置用 Claude，那裡就是**橘色小章魚**；用 Codex 就是**小雲朵**（都是自己畫的原創角色）。所以有時會出現兩隻小章魚或兩朵小雲，畫面上會標 1號、2號，左邊永遠是「規劃・審查」，右邊永遠是「實作」。某一位沒額度、換另一個 AI 接手時，那個位置的角色會轉一圈「噗」地變身。
 
-## 這一版多了什麼（v0.6）
+## 這一版多了什麼（v0.7）
+
+| 功能 | 白話說明 |
+|---|---|
+| **改名 SoCollab** | 啟動頁、儀表板左上角、分頁圖示、PDF 封面都換成 SoCollab 的 logo（深色畫面用白字版）。GitHub 專案也改名成 `socollab`，展示頁網址變成 `ericchung24.github.io/socollab`。 |
+| **選主代理，再各自分身** | 啟動頁「主代理」選誰規劃審查、誰動手寫（Claude＋Codex、互換、兩個 Claude、兩個 Codex）。「子代理」區每位主代理各有一個 ＋／− 計數器：Claude 分幾隻小章魚、Codex 分幾朵小雲，各 0～6 個，合計最多 8 個。分身用比自己主代理低一階的模型，畫面上從自己的 AI 身上彈出來，做完飛回自己的 AI 身上。指令：`--claude-workers 2 --codex-workers 1`。 |
+| **選項不同，按鈕也不同** | 只用 Claude 時，就只出現 Claude 的模型、子代理、帳號；兩個都用才兩個都出現。分了身才出現子代理模型。選「規格書」才把 PRD 區整個打開。填了要測的網址才出現瀏覽器檢查的說明。出現、消失都有淡入、滑動的動畫。 |
+| **拿掉模擬模式** | 畫面和說明都不再有「模擬」選項，按「開始」就是真的跑。展示頁用的是一次示範任務的紀錄。 |
+| **正式的 PDF 結案報告** | 「⬇ 下載報告（PDF）」產生一份實務格式的結案報告：封面、文件控制（版本紀錄、審核核准、發送對象）、目錄、執行摘要、範圍與目標、**需求追溯表**、開發過程與時程（圖表）、交付內容與變更、測試與驗證、資訊安全、風險與未結事項、資源使用、後續建議、結案簽核欄，附錄放規格書、PRD、名詞說明。繁體中文，字型嵌在 PDF 裡，有頁首頁尾和「第 X 頁／共 Y 頁」。**完全在你的電腦上產生，不上傳**。任務結束時也會自動存一份到 `.collab/reports/`。原本的 HTML 重播版還在（「HTML 重播版」按鈕）。 |
+| **需求案號 A01、A02…** | 每一項需求都有固定的案號：規格書、PRD 整理、任務清單、子代理分工、審查意見、PM 的說明、PDF 的追溯表都用同一個號碼。案號不會重排，新需求接在後面（A07、A08…）。跟 PM 說「A03 改成用藍色」，它就知道是哪一項。儀表板的任務清單會顯示案號，打勾時有動畫。 |
+| **結案後開新專案** | 結案後，儀表板會出現「＋ 開新專案」：從啟動頁開的任務，按了就回到啟動頁，表單清空，還幫你換一個新的工作資料夾（`workspace-2`、`workspace-3`…）。上一個專案的紀錄、報告都還在原本的資料夾。 |
+| **更多動態效果** | 啟動頁：控制項跟著選項滑進滑出、子代理計數器數字滾動、加一個就彈出一隻迷你分身、主代理選誰角色就換成誰、讀取中的骨架、按鈕的水波紋。儀表板：任務清單一項一項滑進來、打勾時跳一下、卡片跟著滑鼠的反光、冷卻時畫面四周結霜、停止時一圈紅光、結案時彩帶加一個「結案」印章。都只動 transform 和 opacity（順、不卡）。系統設定了「減少動態效果」會自動關，右上角也能隨時關。 |
+| **粉圓體** | 介面字型改成 jf open 粉圓（Huninn），檔案就放在 `fonts/`，不用連網路；程式碼和紀錄還是等寬字。PDF 也用粉圓體，粉圓沒有的字會自動改用電腦裡的中文字型。 |
+
+動態效果的參考（只參考想法、節奏和曲線，程式碼和動畫都是自己寫的 CSS / JavaScript，沒有用任何人的素材，也沒有加 Lottie 或 Rive 的播放程式）：
+
+| 參考 | 用在哪裡 |
+|---|---|
+| [60fps.design](https://60fps.design) | 小地方的回饋：計數器數字往上／往下滾、按下去縮一下、hover 浮起 |
+| [Ripplix](https://ripplix.com) | 按鈕水波紋、讀取中的骨架閃光、提示框滑入滑出 |
+| [Design Spells](https://designspells.com) | 會讓人笑的小細節：加一個子代理就彈出一隻迷你分身、主代理換人時角色跳一下、結案印章、卡片跟著滑鼠反光 |
+| [Motion Reference（takayustudio）](https://motion-reference.takayustudio.jp) | 一個接一個出現的節奏（每項錯開 40～90 毫秒）、出現比消失慢 |
+| [Zajno Motion](https://motion.zajno.com) | 曲線：出現用稍微超過再回來的彈性曲線，消失用乾脆的加速曲線 |
+| [LottieFiles](https://lottiefiles.com)、[Rive](https://rive.app/marketplace) | 沒有用：不拿別人的動畫檔、也不加它們的播放程式（授權要一個一個確認，檔案也大） |
+
+這次看的是這些網站的分類頁和原則說明（例如 Zajno 講的緩動、錯開時間、跟隨動作），沒有照抄任何一個作品。
+
+## v0.6 加了什麼
 
 | 功能 | 白話說明 |
 |---|---|
@@ -65,7 +105,7 @@
 
 用的是你自己的方案額度：Claude 用你登入的 Claude 帳號（Pro/Max），Codex 用你登入的 ChatGPT 帳號，**不需要 API key**。程式會把 `ANTHROPIC_API_KEY`、`OPENAI_API_KEY`、`CODEX_API_KEY` 從子程序裡拿掉，避免不小心改成按用量計費。請只用在你自己的工作上。
 
-想先看儀表板長怎樣：用瀏覽器打開這個資料夾裡的 `dashboard-preview.html`，那是一次模擬執行到一半時的快照（第 2 輪，Codex 正在實作，有一則插話已送到、一則在排隊，下面有這個資料夾以前跑過的任務）。快照裡的按鈕按了不會有反應。
+想先看儀表板長怎樣：用瀏覽器打開這個資料夾裡的 `dashboard-preview.html`，那是一次示範任務的紀錄（第 2 輪，Codex 正在實作，有一則插話已送到、一則在排隊，下面有這個資料夾以前跑過的任務）。快照裡的按鈕按了不會有反應。
 
 ---
 
@@ -112,19 +152,19 @@ codex login
 
 **4. 解壓縮這個專案**
 
-假設 `claude-codex-collab.zip` 在「下載」資料夾：
+假設 `socollab.zip` 在「下載」資料夾：
 
 ```powershell
-Expand-Archive -Path "$HOME\Downloads\claude-codex-collab.zip" -DestinationPath "$HOME\claude-codex-collab" -Force
-cd "$HOME\claude-codex-collab"
+Expand-Archive -Path "$HOME\Downloads\socollab.zip" -DestinationPath "$HOME\socollab" -Force
+cd "$HOME\socollab"
 dir
 ```
 
 `dir` 應該要看到 `collab.mjs`、`start-collab.cmd`、`README.md`、`lib`。看到了就代表位置對了。
 
-> 用檔案總管「解壓縮全部」也可以，它會解到 `下載\claude-codex-collab`，那就改成 `cd "$HOME\Downloads\claude-codex-collab"`。zip 裡面沒有再包一層資料夾。
+> 用檔案總管「解壓縮全部」也可以，它會解到 `下載\socollab`，那就改成 `cd "$HOME\Downloads\socollab"`。zip 裡面沒有再包一層資料夾。
 >
-> 從 GitHub 下載的話：按綠色的 **Code** → **Download ZIP**。GitHub 的 zip 裡面會多包一層 `claude-codex-collab-main` 資料夾，`cd` 進那一層就對了。
+> 從 GitHub 下載的話：按綠色的 **Code** → **Download ZIP**。GitHub 的 zip 裡面會多包一層 `socollab-main` 資料夾。也可以用 git：`git clone https://github.com/EricChung24/socollab.git`，`cd` 進那一層就對了。
 
 這個專案**不用 `npm install`**，只用 Node 內建的功能，沒有任何相依套件。
 
@@ -187,8 +227,8 @@ node collab.mjs ui
 
 瀏覽器會打開「啟動頁」：
 
-1. 「範本」下拉選單選一個（單頁網頁、待辦清單、修 bug、補測試、寫 README、整理程式），或自己寫目標。
-2. 「分工」「最多幾輪」「模式」「模型」都是下拉選單。不想花額度，「模式」選「模擬」。
+1. 「範本」下拉選單選一個（開發新專案、小工具、學習筆記、修 bug、補測試、寫 README…），或自己寫目標，也可以放一份 PRD。
+2. 「主代理」選誰規劃審查、誰動手寫；「子代理」用 ＋／− 決定每位主代理要分幾個分身；「最多幾輪」「模型」都是下拉選單。只用到一種 AI 時，另一種 AI 的選項會自動收起來。
 3. 「帳號」區塊選 Claude 和 Codex 各要用哪個帳號（見下面「換帳號」）。
 4. 先按 **健檢**，全部 ✔ 再按 **開始**。頁面會自動跳到這次任務的儀表板。
 
@@ -228,10 +268,10 @@ node collab.mjs -w .\my-app --codex-account 個人 "目標"   # 只有這一次�
 
 ### 用指令
 
-**先跑模擬模式**（不用登入、不花額度，看流程和儀表板長怎樣）：
+**跑一個小任務試試**（建議每個任務用一個新資料夾）：
 
 ```powershell
-node collab.mjs --mock "做一個顯示今天日期的 hello 網頁"
+node collab.mjs -w .\hello "做一個顯示今天日期的 hello 網頁"
 ```
 
 程式會自動用瀏覽器打開儀表板。終端機也會印出網址，像這樣：
@@ -242,13 +282,13 @@ node collab.mjs --mock "做一個顯示今天日期的 hello 網頁"
 
 網址最後的 `t=...` 是這次的通行碼，每次都不一樣，沒有它就打不開。
 
-**正式跑**（建議每個任務用一個新資料夾）：
+**比較大的任務、加上子代理**：
 
 ```powershell
-node collab.mjs -w .\todo-app "用 HTML 和 JavaScript 做一個待辦清單網頁，資料存在 localStorage"
+node collab.mjs -w .\todo-app --claude-workers 1 --codex-workers 2 "用 HTML 和 JavaScript 做一個待辦清單網頁，資料存在 localStorage"
 ```
 
-跑完後成果在 `.\todo-app`，對話紀錄在 `.\todo-app\.collab\LOG.md`。
+跑完後成果在 `.\todo-app`，對話紀錄在 `.\todo-app\.collab\LOG.md`，PDF 結案報告在 `.\todo-app\.collab\reports\`。
 
 ### 緊急停止
 
@@ -419,7 +459,9 @@ notepad .\todo-app\.collab\RULES.md
 | `--resume` | 讀收據，從上次停下的地方接著做 |
 | `--swap` | 角色互換：Codex 規劃/審查，Claude 實作 |
 | `--lead claude --coder claude` | 兩個位置用同一個 AI（兩隻小章魚；`codex` 就是兩朵小雲） |
-| `--workers 3` | 實作時最多分成 3 個子代理同時做（2～6） |
+| `--claude-workers 2` | 實作時 Claude 分出 2 個子代理（0～6） |
+| `--codex-workers 1` | 實作時 Codex 分出 1 個子代理（0～6；兩種合計最多 8 個） |
+| `--workers 3` | 舊寫法：動手寫的那位 AI 分出 3 個子代理 |
 | `--perm full` | 權限：`full` 全開（預設）、`workspace`、`edits`（只改檔案，最保守） |
 | `--spec` | 規格書模式（PM 先細問，按「照規格書開發」才開工） |
 | `--prd <檔案>` | 餵 PRD（md、txt、docx、pdf、pptx、html）：PM 整理成規格書和任務清單，你確認後才開工；沒寫目標就用 PRD 的標題 |
@@ -435,7 +477,6 @@ notepad .\todo-app\.collab\RULES.md
 | `--no-open` | 不要自動打開瀏覽器 |
 | `--no-dashboard` | 完全不開儀表板，只看終端機 |
 | `--lan` | 讓同一個 Wi-Fi 的手機也能看儀表板（請先看下面的風險） |
-| `--mock` | 模擬模式 |
 | `doctor` | 健檢，不跑任務：`node collab.mjs doctor`（加 `-w 資料夾` 會一起檢查那個資料夾） |
 | `ui` | 打開啟動頁：`node collab.mjs ui` |
 | `account` | 管理帳號：`node collab.mjs account`（見上面「換帳號」） |
@@ -475,11 +516,11 @@ node collab.mjs --lan -w .\todo-app "..."
 ## 檔案說明
 
 ```
-claude-codex-collab\
+socollab\
 ├─ start-collab.cmd        Windows 雙擊就打開啟動頁
 ├─ collab.mjs              主程式：讀參數、輪流呼叫、規則確認、收據、--resume、緊急停止、受保護檔案
 ├─ templates.json          啟動頁的範本（可以自己改）
-├─ lib\agents.mjs          怎麼呼叫 claude / codex、把即時輸出印出來、關掉整串子程序；還有模擬模式
+├─ lib\agents.mjs          怎麼呼叫 claude / codex、把即時輸出印出來、關掉整串子程序；還有自動測試用的假 AI
 ├─ lib\launch.mjs          找 claude / codex 在哪裡（PATH 和常見安裝位置），Windows 的 npm 捷徑改用 node 直接跑
 ├─ lib\hints.mjs           依照 Windows / Mac 給不同的安裝、登入說明
 ├─ lib\dashboard.mjs       本機儀表板（Node 內建 http，不用任何外部網站或 CDN）
@@ -504,11 +545,23 @@ claude-codex-collab\
 ├─ lib\sitecheck.mjs       用瀏覽器檢查網站（Playwright，只看不動）
 ├─ lib\browser-cli.mjs     node collab.mjs browser 指令
 ├─ lib\folders.mjs         啟動頁選資料夾
-├─ dashboard-preview.html  儀表板展示（打開就自動重播一次模擬執行）
-├─ docs\index.html         同一個展示，給 GitHub Pages 用
-├─ scripts\build-pages.mjs 重新產生 docs\index.html（跑一次模擬，拿它的報告）
+├─ lib\report-pdf.mjs     PDF 結案報告的內容（章節、需求追溯表、圖表、簽核欄）
+├─ lib\pdf.mjs            自己寫的 PDF 產生器（嵌入字型、表格、圖表、目錄、頁首頁尾），不用外部套件
+├─ lib\ttf.mjs            讀 TrueType 字型、只留用到的字（PDF 和展示頁用）
+├─ lib\fontserve.mjs      把粉圓體提供給啟動頁和儀表板
+├─ lib\brand.mjs          SoCollab 的 logo 和分頁圖示
+├─ fonts\Huninn-Regular.ttf  jf open 粉圓（SIL OFL 1.1），fonts\OFL.txt 是它的授權
+├─ assets\                SoCollab 的 logo（品牌素材，不在 MIT 授權範圍內）
+├─ dashboard-preview.html  儀表板展示（打開就自動重播一次示範任務）
+├─ docs\index.html         同一個展示，給 GitHub Pages 用（docs\report.pdf 是範例 PDF 報告）
+├─ scripts\build-pages.mjs 重新產生 docs\（跑一次示範任務，拿它的報告和 PDF）
+├─ scripts\test-stop.mjs   測試「停止」真的會關掉整串程式
+├─ CONTRIBUTING.md         怎麼一起開發
+├─ CODE_OF_CONDUCT.md      社群守則
+├─ LICENSE                 MIT 授權
 ├─ package.json
-└─ README.md
+├─ README.md               中文說明（就是這份）
+└─ README.en.md            英文說明
 ```
 
 工作資料夾裡會多一個 `.collab\`：
@@ -523,7 +576,7 @@ claude-codex-collab\
 ├─ LOG.md           交接簿（給人看的）
 ├─ journal.jsonl    操作收據（給 --resume 用的，一行一筆）
 ├─ turns\           每一棒的完整回覆，和交給 AI 的工單（…-prompt.md）
-├─ reports\         每次任務結束時自動存的報告（單一 HTML 檔，可離線打開、可重播）
+├─ reports\         每次任務結束時自動存的報告：PDF 結案報告，和單一 HTML 檔（可離線打開、可重播）
 ├─ snapshots\       每一棒開始前的檔案清單（用來算改了什麼）
 ├─ blobs\           小的文字檔內容（同樣內容只存一份，用來逐行比較和還原）
 ├─ diffs\           每一棒的逐行差異
@@ -558,7 +611,7 @@ codex exec --json --skip-git-repo-check --ephemeral --sandbox read-only|workspac
 - **用了別的帳號，卻說還沒登入**：每個帳號要各自登入一次：`node collab.mjs account login claude 帳號名字`。
 - **「找不到 claude / codex 指令」**：回到第 2 步安裝，裝完把 PowerShell（Mac 是終端機）整個關掉再開。確定裝了還是找不到，就用 `COLLAB_CLAUDE_BIN` 指定完整路徑（見「Mac 怎麼裝」）。
 - **Mac 上按「登入」出錯**：看啟動頁「帳號」區顯示的錯誤訊息；或自己在終端機執行頁面上那一行 `node … account login …`，看完整訊息。
-- **下載報告失敗**：新版已經改好。程式結束後再按「⬇ 下載報告」，會直接用頁面上已有的資料存成 `collab-report-….html`（沒打開過的檔案差異可能不在裡面；完整的那份在 `.collab\reports\`）。
+- **下載 PDF 報告失敗**：程式結束後儀表板就不能再產生 PDF，請到工作資料夾的 `.collab\reports\` 拿（任務結束時自動存好）。PDF 要用中文字型：工具資料夾裡的 `fonts\Huninn-Regular.ttf` 不見了的話，會改用電腦裡的中文字型；都找不到時，可以設定環境變數 `COLLAB_PDF_FONT` 指到一個 `.ttf` 或 `.ttc` 字型檔。
 - **儀表板打不開**：確認網址有帶 `?t=...` 通行碼；程式結束後儀表板也會跟著關掉。
 - **Codex 說沙盒（sandbox）有問題**：Codex 的 Windows 沙盒需要較新的 Windows 11。可以先加 `--swap` 讓 Codex 只做唯讀的規劃/審查，或改在 WSL 裡跑。
 - **狀態停在「等你批准」**：有受保護的檔案被動到了，到儀表板按「繼續」或「還原」。不想被問某種檔案，就從 `.collab\PROTECT.txt` 刪掉那一行。
@@ -582,3 +635,22 @@ codex exec --json --skip-git-repo-check --ephemeral --sandbox read-only|workspac
 - Codex 的沙盒和核准設定（read-only、workspace-write、danger-full-access）：https://developers.openai.com/codex/agent-approvals-security
 - 用 gitleaks 防止金鑰外洩（掃描時機、不要用 --no-verify 跳過、外洩時先撤銷金鑰）：https://flaviocopes.com/gitleaks/
 - 粒子特效的氛圍參考：https://www.3dskill.dev/#collection（只參考感覺，沒有用它的程式或素材）
+- 動態效果的參考：60fps.design、Ripplix、Design Spells、Motion Reference（takayustudio）、Zajno Motion（見上面 v0.7 的表格；只參考想法）
+
+---
+
+## 歡迎一起開發
+
+SoCollab 歡迎大家一起來做！不管是回報問題、提想法、改文件，還是寫程式，都很歡迎。
+
+- **回報問題或提想法**：到 GitHub 的 [Issues](https://github.com/EricChung24/socollab/issues) 開一個，選「回報問題」或「新功能建議」的範本。
+- **想改程式**：先看 [CONTRIBUTING.md](CONTRIBUTING.md)（怎麼在自己的電腦跑起來、怎麼測、分支和 PR 的流程、需求案號怎麼寫）。
+- **一起遵守**：[社群守則](CODE_OF_CONDUCT.md)。
+- 不需要 API key 也能開發：自動測試用的是內建的假 AI，不花額度。
+
+## 授權
+
+- 程式碼：[MIT 授權](LICENSE)，Copyright (c) 2026 EricChung24。可以自由使用、修改、商用，只要保留著作權和授權聲明。
+- **SoCollab 的名稱和 logo**（`assets/` 裡的圖檔）是專案擁有者的品牌，**不在 MIT 授權範圍內**。fork 之後如果要發布成你自己的版本，請換成你自己的名字和 logo。
+- 介面和 PDF 用的字型 **jf open 粉圓（Huninn）**：Copyright 2025 The Huninn Project Authors (https://github.com/justfont/Huninn)，以 [SIL Open Font License 1.1](fonts/OFL.txt) 授權，一起附在 `fonts/`。展示頁的 `docs/font/huninn.ttf` 是它只留用到的字的版本，授權同上。
+- 小章魚和小雲朵是這個專案自己畫的原創角色，不是 Anthropic 或 OpenAI 的官方 logo。
