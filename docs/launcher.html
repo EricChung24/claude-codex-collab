@@ -993,8 +993,13 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
   @keyframes more-in { from { opacity: 0; transform: translateY(-4px) scale(.98); } }
   @media (max-width: 680px) { .morepanel { left: 0; right: auto; } }
 
-  /* 狀態標籤和連線文字 */
+  /* 狀態標籤和連線文字；結案印章放在狀態標籤左邊，標題列不會被撐高 */
   .conn { color: var(--faint); }
+  @media (min-width: 681px) {
+    header > div:nth-child(2) { display: grid; grid-template-columns: auto auto; align-items: center; justify-items: end; column-gap: 14px; row-gap: 6px; }
+    header > div:nth-child(2) > .seal { grid-row: 1 / span 2; grid-column: 1; margin: 0; }
+    header > div:nth-child(2) > .pill, header > div:nth-child(2) > .conn { grid-column: 2; }
+  }
 
   /* 兩位 AI 的卡片：大圓角，安靜一點的邊；工作中的那位才發光。
      工作中不再上下浮動（會讓兩張卡片差幾 px 沒對齊），改成光暈慢慢呼吸 */
