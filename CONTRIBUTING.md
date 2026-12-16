@@ -39,13 +39,15 @@ node collab.mjs --mock --auto-close --claude-workers 1 --codex-workers 2 -w /tmp
 送 PR 前請至少跑這兩個：
 
 ```bash
-npm test                      # 等於下面兩行
+npm test                      # 等於下面三行
+node scripts/test-server.mjs  # 儀表板伺服器：通行碼、只收本機、出錯不會整個關掉
 node scripts/test-smoke.mjs   # 需求案號、子代理、驗收、PDF 報告
 node scripts/test-stop.mjs    # 緊急停止和冷卻真的會關掉整串程式
 ```
 
 另外：
 
+- 改了畫面（儀表板、啟動頁、翻譯表）：跑選用的畫面測試，它會找英文模式下漏翻的中文，也會檢查重播的時間軸：`npm i --no-save jsdom && node scripts/test-ui.mjs`（先 `node scripts/build-pages.mjs` 重新產生展示頁）。程式組出來的句子要附英文時，用 `data-en="English"`（屬性用 `data-en-placeholder`、`data-en-title`）。
 - 改了 `.mjs` 檔，先跑 `node --check 檔名` 確定沒有語法錯誤。
 - 改了啟動頁或儀表板：用 `node collab.mjs ui` 實際點一次；動態效果請也在「動態：關」和系統「減少動態效果」下看一次。
 - 改了 PDF 報告：打開 `.collab/reports/` 裡的 PDF，看每一頁的排版、中文字有沒有變成方框。
