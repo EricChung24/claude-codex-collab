@@ -15,6 +15,7 @@ import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { ROLE_LABEL, runClaude, runCodex, runMock } from "./lib/agents.mjs";
+import { killAllRunning } from "./lib/proctree.mjs";
 import { binFor } from "./lib/launch.mjs";
 import { looksOutOfQuota, resetHint } from "./lib/quota.mjs";
 import { MOCK_SHOT_JPG, checkSite, describeTarget, loadPlaywright, shotPath, siteSummary } from "./lib/sitecheck.mjs";
@@ -550,6 +551,7 @@ const publicState = () => ({
   round: [...dashTurns].reverse().find((t) => t.round)?.round ?? 0,
   acks: { Claude: Boolean(acks.Claude), Codex: Boolean(acks.Codex) },
   pauseRequested: status === "running" && isPaused(),
+  stopping: stopper.signal.aborted && LIVE.has(status),
   notes: notes.map(({ id, text, to, deliveredTo }) => ({ id, text, to, deliveredTo })),
   turns: dashTurns,
   summary,
@@ -645,6 +647,8 @@ function requestStop(reason) {
   journal.write({ type: "stop_requested", runId, reason });
   console.log("\n" + c("\x1b[31m" + BOLD, `■ 緊急停止（${reason}）：正在關掉兩位 AI…`));
   stopper.abort();
+  // 保險：正在跑的 AI、子代理、PM，和它們之前留下來的程序（例如開發伺服器），全部一起關
+  killAllRunning().catch(() => {});
 }
 let sigints = 0;
 process.on("SIGINT", () => {
@@ -1290,6 +1294,7 @@ const fmtSecs = (s) => (s >= 60 ? `${Math.floor(s / 60)} 分 ${s % 60} 秒` : `$
 
 async function finish(finalStatus, message) {
   clearInterval(stopWatcher);
+  if (finalStatus === "stopped" || finalStatus === "failed") await killAllRunning().catch(() => {});
   if (finalStatus !== "stopped" && finalStatus !== "failed") releaseAll(runId); // 停止或失敗時留著，--resume 會重新分身
   status = finalStatus;
   summary = buildSummary();
