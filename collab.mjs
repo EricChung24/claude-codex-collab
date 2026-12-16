@@ -792,7 +792,16 @@ const DOCS = [
   { key: "rules", get name() { return L("協作規則", "Collaboration rules"); }, file: () => rulesFile },
   { key: "log", get name() { return L("交接簿", "Handoff log"); }, file: () => logMd },
 ];
+// 文件清單每次給畫面都要看檔案大小；最多每 1.5 秒查一次硬碟就好
+let docCache = null;
+let docAt = 0;
 function docList() {
+  const now = Date.now();
+  if (docCache && now - docAt < 1500) return docCache;
+  docAt = now;
+  return (docCache = readDocList());
+}
+function readDocList() {
   const out = [];
   for (const d of DOCS) {
     try {
@@ -1168,6 +1177,7 @@ async function runTurn(agent, role, prompt, round) {
   try { promptFile = journal.saveTurnText(runId, n, agent.name, `${role}-prompt`, redact(prompt)); } catch {}
   const dt = { n, agent: agent.name, role, round, status: "running", lines: [], startedAt: Date.now(), notes: got.map((x) => x.text), promptFile };
   dashTurns.push(dt);
+  dash?.notify?.();
 
   const tag = c(agent.color + BOLD, `[${agent.name}·${ROLE_LABEL[role]}]`);
   const say = (text, style) => {
@@ -1176,6 +1186,7 @@ async function runTurn(agent, role, prompt, round) {
       console.log(`${tag} ${style === "dim" ? c(DIM, line) : line}`);
       dt.lines.push({ text: line, dim: style === "dim" });
       if (dt.lines.length > 400) dt.lines.shift();
+      dash?.notify?.(); // 有新的一行：馬上推給儀表板（會自己攢一下再送）
       if (style === "dim" && /^(🔧|📝)/u.test(line.trim())) recordOp(agent.name, n, line.trim());
     }
   };
@@ -1681,7 +1692,8 @@ async function finish(finalStatus, message) {
   if (dash) {
     // 等一下，讓儀表板拿到最後的狀態再關
     await new Promise((r) => setTimeout(r, Number(process.env.COLLAB_DASH_LINGER_MS ?? 2500)));
-    dash.server.close();
+    if (dash.close) dash.close();
+    else dash.server.close();
   }
   process.exit(finalStatus === "approved" || finalStatus === "closed" ? 0 : finalStatus === "not_approved" ? 3 : finalStatus === "stopped" ? 130 : 1);
 }

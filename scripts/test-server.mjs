@@ -23,7 +23,7 @@ const state = { runId: "t1", goal: "測試", status: "running", lead: "Claude", 
 const boom = () => {
   throw new Error("故意出錯");
 };
-const { server, urls, token, error } = await startDashboard({
+const { server, urls, token, error, notify, close } = await startDashboard({
   port: 0,
   lan: false,
   getState: () => state,
@@ -74,6 +74,40 @@ const snd = await req("POST", `/api/sound?${t}`, { body: JSON.stringify({ on: fa
 ok(snd.code === 200 && JSON.parse(readFileSync(path.join(tmpSet, "settings.json"), "utf8")).sound.vol === 0.35, "音效開關和音量存進 settings.json");
 ok(/window\.__SOUND__=\{"on":false,"vol":0\.35\}/.test((await req("GET", `/?${t}`)).data), "下次打開頁面就用存好的音效設定");
 
-server.close();
+// 即時推送：一連上就拿到目前狀態；有新的一行時，不用等一秒就推過來
+{
+  const got = [];
+  let buf = "";
+  const t0 = Date.now();
+  const r = http.request({ host: "127.0.0.1", port, method: "GET", path: `/api/events?${t}`, headers: { host: `127.0.0.1:${port}` } });
+  const res = await new Promise((resolve) => { r.on("response", resolve); r.on("error", () => resolve(null)); r.end(); });
+  ok(res && res.statusCode === 200 && /event-stream/.test(res.headers["content-type"] || ""), "即時推送：連得上");
+  if (res) {
+    res.setEncoding("utf8");
+    res.on("data", (d) => {
+      buf += d;
+      let k;
+      while ((k = buf.indexOf("\n\n")) >= 0) {
+        const block = buf.slice(0, k); buf = buf.slice(k + 2);
+        const line = block.split("\n").find((x) => x.startsWith("data: "));
+        if (line) got.push({ at: Date.now(), s: JSON.parse(line.slice(6)) });
+      }
+    });
+    const wait = (fn, ms) => new Promise((ok2) => { const end = Date.now() + ms; const tick = () => (fn() ? ok2(true) : Date.now() > end ? ok2(false) : setTimeout(tick, 10)); tick(); });
+    ok(await wait(() => got.length >= 1, 2000), "即時推送：一連上就拿到目前狀態");
+    const t1 = Date.now();
+    state.turns.push({ n: 1, agent: "Claude", role: "plan", status: "running", lines: [{ text: "hello" }] });
+    notify();
+    ok(await wait(() => got.some((g) => g.s.turns && g.s.turns.length === 1), 1500), "即時推送：有新的一行就推過來");
+    const g = got.find((x) => x.s.turns && x.s.turns.length === 1);
+    ok(g && g.at - t1 < 400, `即時推送：不用等一秒（${g ? g.at - t1 : "-"} 毫秒）`);
+    const n0 = got.length;
+    await req("POST", `/api/pause?${t}`, { body: '{"paused":true}' });
+    ok(await wait(() => got.length > n0, 1500), "即時推送：按了按鈕馬上推新狀態");
+    void t0;
+  }
+  r.destroy();
+}
+close();
 console.log(failed ? `\n✖ ${failed} 項沒通過` : "\n✔ 全部通過");
 process.exit(failed ? 1 : 0);
