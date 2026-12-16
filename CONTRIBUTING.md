@@ -39,8 +39,9 @@ node collab.mjs --mock --auto-close --claude-workers 1 --codex-workers 2 -w /tmp
 送 PR 前請至少跑這兩個：
 
 ```bash
-npm test                      # 等於下面三行
+npm test                      # 等於下面四行
 node scripts/test-server.mjs  # 儀表板伺服器：通行碼、只收本機、出錯不會整個關掉
+node scripts/test-sfx.mjs     # 音效：點過畫面才出聲、開關和音量、重播閘門、每種聲音都能合成
 node scripts/test-smoke.mjs   # 需求案號、子代理、驗收、PDF 報告
 node scripts/test-stop.mjs    # 緊急停止和冷卻真的會關掉整串程式
 npm run test:english          # 英文模式：整個跑一次，終端機、檔案、PDF、畫面不能有任何中文（畫面部分要 jsdom）

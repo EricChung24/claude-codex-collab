@@ -39,8 +39,9 @@ To have the launcher's Start button run the fake AI too, set the environment var
 Before sending a PR, please run at least these:
 
 ```bash
-npm test                      # same as the three lines below
+npm test                      # same as the four lines below
 node scripts/test-server.mjs  # dashboard server: pass code, local only, an error doesn't close everything
+node scripts/test-sfx.mjs     # sounds: silent until a click, switch and volume, replay gate, every sound can be made
 node scripts/test-smoke.mjs   # case IDs, sub-agents, approval, PDF report
 node scripts/test-stop.mjs    # emergency stop and cool-down really close the whole process tree
 npm run test:english          # English mode: a whole run; no Chinese in the terminal, files, PDF or screens (screens need jsdom)

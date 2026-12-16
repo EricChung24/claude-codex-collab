@@ -2,6 +2,7 @@
 // 畫面測試（選用）：用 jsdom 打開展示頁和啟動頁，檢查
 //   1. 英文模式下，介面上沒有漏翻的中文（使用者和 AI 寫的內容不算）
 //   2. 重播時，任務清單、PM 對話、「沒額度先休息」照時間出現，不會一開始就是最後的樣子
+//   3. 音效：展示頁自己重播時不出聲，按了「從頭」才有傳輸聲、打勾、通過的聲音
 // SoCollab 本身不需要任何套件；這個測試要 jsdom，沒裝就跳過：
 //   npm i --no-save jsdom && node scripts/test-ui.mjs
 // 展示頁（docs/index.html、docs/en.html）改了介面後要先重新產生：node scripts/build-pages.mjs
@@ -27,7 +28,22 @@ const ok = (cond, name, extra = "") => {
 };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-function open(html, { url = "http://127.0.0.1/", lang, base } = {}) {
+// 假的喇叭：記下播了哪些音效（jsdom 沒有 Web Audio）
+function fakeAudio(w) {
+  const param = () => ({ value: 0, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime() {}, setTargetAtTime() {} });
+  const node = () => ({ connect() {}, gain: param(), pan: param() });
+  w.AudioContext = class {
+    constructor() { this.state = "running"; this.currentTime = 0; this.destination = {}; }
+    resume() { return Promise.resolve(); }
+    createGain() { return node(); }
+    createStereoPanner() { return node(); }
+    createDynamicsCompressor() { return node(); }
+    createOscillator() { return { type: "", frequency: param(), connect() {}, start() {}, stop() {} }; }
+  };
+  w.__SFX_LOG__ = [];
+}
+
+function open(html, { url = "http://127.0.0.1/", lang, base, audio } = {}) {
   const vc = new VirtualConsole();
   const errors = [];
   vc.on("jsdomError", (e) => errors.push(String(e.message || e).slice(0, 200)));
@@ -44,6 +60,7 @@ function open(html, { url = "http://127.0.0.1/", lang, base } = {}) {
       w.scrollTo = () => {};
       w.matchMedia = () => ({ matches: false, addListener() {}, addEventListener() {} });
       if (base) w.fetch = (u, o) => fetch(new URL(u, base), o);
+      if (audio) fakeAudio(w);
     },
   });
   return { dom, errors, doc: dom.window.document };
@@ -109,6 +126,27 @@ const demo = readFileSync(path.join(ROOT, "docs", "en.html"), "utf8");
   ok(last.tasks > 0 && last.done === last.tasks && last.bench, "重播結束：全部打勾、沒額度通知也在", JSON.stringify(last));
   ok(leaked.size === 0, `重播過程（英文）沒有漏翻（${leaked.size} 處）`, [...leaked].join("\n  "));
   ok(errors.length === 0, "重播沒有程式錯誤", errors.join("\n  "));
+  dom.window.close();
+}
+
+// 2b. 音效：展示頁自己開始重播時不出聲；按了「從頭」之後，接棒有傳輸聲、PM 回話、打勾…
+{
+  const { doc, errors, dom } = open(demo, { lang: "en", audio: true });
+  const w = dom.window;
+  await sleep(4000);
+  w.document.body.dispatchEvent(new w.Event("pointerdown", { bubbles: true }));
+  await sleep(2000);
+  ok(w.__SFX_LOG__.length === 0, "自己開始的重播：還沒按播放前不出聲", w.__SFX_LOG__.join(","));
+  const again = doc.getElementById("rp-again");
+  again.dispatchEvent(new w.Event("pointerdown", { bubbles: true }));
+  again.click();
+  await sleep(31000);
+  const log = w.__SFX_LOG__;
+  ok(log.includes("transmit"), "按了「從頭」：接棒時有傳輸聲", log.join(","));
+  ok(log.includes("approve") && log.includes("ding") && log.includes("msg"), "通過、打勾、PM 回話都有聲音", log.join(","));
+  const btn = doc.getElementById("sfx-btn");
+  ok(!!btn && /Sound: on/.test(btn.textContent), "音效開關是英文（" + (btn && btn.textContent) + "）");
+  ok(errors.length === 0, "音效沒有造成程式錯誤", errors.join("\n  "));
   dom.window.close();
 }
 

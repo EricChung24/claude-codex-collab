@@ -40,7 +40,13 @@ At most 3 rounds of "build → review" (change it with `--rounds`). To swap role
 
 **A character's look follows the AI, not the role.** Whichever seat uses Claude shows an **orange little octopus**; whichever uses Codex shows a **little cloud**; whichever uses Gemini shows a **purple little star** (all are original characters drawn for this project). So you may see two octopuses or two clouds; the screen labels them No. 1 and No. 2. The left side is always "plan · review" and the right side is always "build". When one runs out of quota and the other AI takes over, that seat's character spins once and "poofs" into the other one.
 
-## What's new in this version (v0.9)
+## What's new in this version (v0.10)
+
+| Feature | In plain words |
+|---|---|
+| **Cute sounds and a transmission sound** | When work or a message passes between the AIs (a hand-off, the PM passing on a request, your note, sub-agents being sent out), you hear a short beep-boop **transmission sound**. Sub-agents splitting off go "pop pop", coming back goes "gulp", a ticked task goes "ding", a PM reply goes "bip-boop", approval gets a little fanfare, and pause, stop and out-of-quota each have their own sound. All sounds are made live in the browser (Web Audio): no sound files, and all original. The **🔊 Sound** switch and volume slider at the top right are saved like the language. Browsers only allow sound after you click the page once; the demo's own replay stays silent until you press play or "Restart"; and in a background tab only the important sounds play (approved, waiting for you, stopped, error). |
+
+## Added in v0.9
 
 | Feature | In plain words |
 |---|---|

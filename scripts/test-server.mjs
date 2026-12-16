@@ -3,8 +3,15 @@
 //   node scripts/test-server.mjs
 // 檢查：沒有通行碼擋掉、別的網域名稱擋掉、壞掉的 JSON 和 null 回 400、
 //       某個按鈕的處理程式出錯只回錯誤（伺服器還活著）、太大的內容擋掉
+import { mkdtempSync, readFileSync } from "node:fs";
 import http from "node:http";
+import os from "node:os";
+import path from "node:path";
 import { startDashboard } from "../lib/dashboard.mjs";
+
+// 設定檔（語言、音效）寫到暫存資料夾，不動你自己的設定
+const tmpSet = mkdtempSync(path.join(os.tmpdir(), "socollab-srv-"));
+process.env.COLLAB_ACCOUNTS_DIR = path.join(tmpSet, "accounts");
 
 let failed = 0;
 const ok = (cond, name) => {
@@ -62,6 +69,10 @@ ok(diff.code === 500 && /故意出錯/.test(diff.data), "讀差異出錯：回 5
 ok((await req("GET", `/api/state?${t}`)).code === 200, "出錯之後伺服器還活著");
 ok((await req("GET", `/%E0%A4%A?${t}`)).code !== 0, "奇怪的網址不會讓伺服器掛掉");
 ok((await req("GET", `/api/state?${t}`)).code === 200, "還是活著");
+ok((await req("POST", `/api/sound?${t}`, { body: JSON.stringify({ on: "yes", vol: 3 }) })).code === 400, "音效設定亂填：400");
+const snd = await req("POST", `/api/sound?${t}`, { body: JSON.stringify({ on: false, vol: 0.35 }) });
+ok(snd.code === 200 && JSON.parse(readFileSync(path.join(tmpSet, "settings.json"), "utf8")).sound.vol === 0.35, "音效開關和音量存進 settings.json");
+ok(/window\.__SOUND__=\{"on":false,"vol":0\.35\}/.test((await req("GET", `/?${t}`)).data), "下次打開頁面就用存好的音效設定");
 
 server.close();
 console.log(failed ? `\n✖ ${failed} 項沒通過` : "\n✔ 全部通過");
