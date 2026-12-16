@@ -47,8 +47,8 @@ writeFileSync(path.join(ws, ".collab", "PRD.md"), [
   "",
 ].join("\n"), "utf8");
 
-// 展示：Claude 分 1 個、Codex 分 2 個子代理；第 6 棒 Codex「沒額度」，自動換 Claude 接手（右邊的小雲變成第二隻小章魚）
-const child = spawn(process.execPath, [path.join(root, "collab.mjs"), "--mock", "--no-open", "--auto-close", "--auto-switch", "--claude-workers", "1", "--codex-workers", "2", "--port", "7799", "-w", ws, "做一個顯示今天日期的 hello 網頁"], {
+// 展示：Claude、Codex、Gemini 各分 1 個子代理；第 6 棒 Codex「沒額度」，自動換 Claude 接手（右邊的小雲變成第二隻小章魚）
+const child = spawn(process.execPath, [path.join(root, "collab.mjs"), "--mock", "--no-open", "--auto-close", "--auto-switch", "--claude-workers", "1", "--codex-workers", "1", "--gemini-workers", "1", "--port", "7799", "-w", ws, "做一個顯示今天日期的 hello 網頁"], {
   cwd: tmp,
   env: { ...process.env, COLLAB_MOCK_DELAY: "600", COLLAB_MOCK_QUOTA: "Codex:6", COLLAB_DASH_LINGER_MS: "0", COLLAB_WORKER_DIR: path.join(tmp, "workers"), NO_COLOR: "1" },
   stdio: ["ignore", "pipe", "inherit"],

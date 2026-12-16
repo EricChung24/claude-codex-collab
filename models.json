@@ -1,23 +1,56 @@
 {
-  "_說明": "可以選的模型。改這個檔就能加減選項。family 由強到弱排；子代理預設用比主代理低一階的那一族。Codex 的清單會先問 codex 本身（codex debug models），問不到才用這裡的。",
+  "_說明": "可以選的模型（2026 年 12 月對照 Claude Code、Codex 和 Gemini CLI 官方文件）。改這個檔就能加減選項；清單裡沒有的，也可以在啟動頁選「自己輸入…」或用 --claude-model / --codex-model / --gemini-model。family 由強到弱排；子代理預設用比主代理低一階那一族的第一個。Codex 會先問 codex 本身（codex debug models），再把這裡多的補上去。",
   "claude": {
     "families": ["fable", "opus", "sonnet", "haiku"],
     "list": [
-      { "id": "fable", "label": "Fable（最新、最強）" },
-      { "id": "opus", "label": "Opus（強，適合規劃、審查）" },
-      { "id": "sonnet", "label": "Sonnet（快，日常寫程式）" },
-      { "id": "haiku", "label": "Haiku（最快、最省）" }
+      { "id": "fable", "label": "Fable（最新版，最強，最難的長任務）" },
+      { "id": "claude-fable-5-2", "label": "Fable 5.2（固定版本）" },
+      { "id": "opus", "label": "Opus（最新版，推薦：規劃、審查、複雜的工作）" },
+      { "id": "opusplan", "label": "Opus Plan（規劃用 Opus，動手用 Sonnet）" },
+      { "id": "opus[1m]", "label": "Opus（100 萬 token 上下文）" },
+      { "id": "claude-opus-5-5", "label": "Opus 5.5（固定版本）" },
+      { "id": "claude-opus-4-6", "label": "Opus 4.6（舊版）" },
+      { "id": "sonnet", "label": "Sonnet（最新版，快，日常寫程式）" },
+      { "id": "sonnet[1m]", "label": "Sonnet（100 萬 token 上下文）" },
+      { "id": "claude-sonnet-5-5", "label": "Sonnet 5.5（固定版本）" },
+      { "id": "claude-sonnet-5", "label": "Sonnet 5（舊版）" },
+      { "id": "haiku", "label": "Haiku（最新版，最快、最省）" },
+      { "id": "claude-haiku-5-5", "label": "Haiku 5.5（固定版本）" },
+      { "id": "claude-haiku-4-5", "label": "Haiku 4.5（舊版）" }
     ],
     "subWhenDefault": "sonnet"
   },
   "codex": {
     "families": ["astra", "sol", "terra", "luna"],
     "list": [
-      { "id": "gpt-6.3-astra", "label": "GPT-6.3-Astra（最強）" },
-      { "id": "gpt-6.2-sol", "label": "GPT-6.2-Sol（快，日常寫程式）" },
-      { "id": "gpt-6.1-terra", "label": "GPT-6.1 Terra（省）" },
+      { "id": "gpt-6.3-astra", "label": "GPT-6.3-Astra（推薦，最強）" },
+      { "id": "gpt-6.2-astra", "label": "GPT-6.2-Astra（舊版）" },
+      { "id": "gpt-6-astra", "label": "GPT-6-Astra（舊版）" },
+      { "id": "gpt-6.2-sol", "label": "GPT-6.2-Sol（推薦，快，日常寫程式）" },
+      { "id": "gpt-6.1-sol", "label": "GPT-6.1-Sol（舊版）" },
+      { "id": "gpt-6.1-terra", "label": "GPT-6.1-Terra（快、省，需要 Codex CLI 0.159.0 以上）" },
       { "id": "gpt-6-luna", "label": "GPT-6-Luna（最快、最省）" }
     ],
     "subWhenDefault": "gpt-6.2-sol"
+  },
+  "gemini": {
+    "families": ["argon", "pro", "flash", "lite"],
+    "list": [
+      { "id": "auto", "label": "Auto（讓 Gemini CLI 自己挑）" },
+      { "id": "gemini-4-argon", "label": "Gemini 4 Argon（最新旗艦，最強）" },
+      { "id": "pro", "label": "Pro（CLI 別名，目前的 Pro 模型）" },
+      { "id": "gemini-3.1-pro-preview", "label": "Gemini 3.1 Pro（預覽版）" },
+      { "id": "gemini-2.5-pro", "label": "Gemini 2.5 Pro（舊版）" },
+      { "id": "flash", "label": "Flash（CLI 別名，快，日常寫程式）" },
+      { "id": "gemini-3.8-flash", "label": "Gemini 3.8 Flash（推薦，快又穩）" },
+      { "id": "gemini-3.6-flash", "label": "Gemini 3.6 Flash" },
+      { "id": "gemini-3-flash-preview", "label": "Gemini 3 Flash（預覽版）" },
+      { "id": "gemini-2.5-flash", "label": "Gemini 2.5 Flash（舊版）" },
+      { "id": "flash-lite", "label": "Flash-Lite（CLI 別名，最快、最省）" },
+      { "id": "gemini-3.5-flash-lite", "label": "Gemini 3.5 Flash-Lite" },
+      { "id": "gemini-3.1-flash-lite", "label": "Gemini 3.1 Flash-Lite" },
+      { "id": "gemini-2.5-flash-lite", "label": "Gemini 2.5 Flash-Lite（舊版）" }
+    ],
+    "subWhenDefault": "flash"
   }
 }

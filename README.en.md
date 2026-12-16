@@ -7,17 +7,17 @@
 
 <p align="center"><a href="README.md">繁體中文</a> | <b>English</b></p>
 
-<p align="center"><b>SoCollab: let Claude Code and Codex finish the job together</b><br>
-A Claude Code × OpenAI Codex collaboration tool: one plans and reviews, the other writes the code, and they keep going until the work passes review.<br>
+<p align="center"><b>SoCollab: let Claude Code, Codex and Gemini finish the job together</b><br>
+A terminal-AI collaboration tool: one plans and reviews, the other writes the code, and they keep going until the work passes review. The interface comes in Traditional Chinese and English.<br>
 <a href="https://ericchung24.github.io/socollab/">Live demo</a> ・ <a href="#contributing">Contributing</a> ・ <a href="LICENSE">MIT License</a></p>
 
 # SoCollab
 
-One command gets two terminal AIs, **Claude Code** and **OpenAI Codex**, working toward the same goal, and a **browser dashboard** shows you what each of them is doing in real time.
+One command gets terminal AIs (**Claude Code**, **OpenAI Codex** and **Google Gemini CLI**) working toward the same goal, and a **browser dashboard** shows you what each of them is doing in real time.
 
 **See it first:** [Live demo](https://ericchung24.github.io/socollab/) (a replay of a real recorded demo run; nothing to install, works on a phone too; you can download a sample PDF close-out report from the top right).
 
-> The app's interface, prompts and generated reports are in Traditional Chinese. The English labels below describe what each button does; the button text you see in the app is the Chinese shown in brackets where it helps.
+> The app's interface, messages and PDF report can be switched to English with the 中／EN button at the top right (or `--lang en`); your choice is remembered. Some screenshots and quoted button names below are from the Chinese interface.
 
 ## How it works (an analogy)
 
@@ -38,9 +38,20 @@ Read rules ─▶ Claude plans ─▶ Codex builds ─▶ Claude reviews ─┐
 
 At most 3 rounds of "build → review" (change it with `--rounds`). To swap roles (Codex manages, Claude codes), add `--swap`. Both seats can also use the same AI (`--lead claude --coder claude`).
 
-**A character's look follows the AI, not the role.** Whichever seat uses Claude shows an **orange little octopus**; whichever uses Codex shows a **little cloud** (both are original characters drawn for this project). So you may see two octopuses or two clouds; the screen labels them No. 1 and No. 2. The left side is always "plan · review" and the right side is always "build". When one runs out of quota and the other AI takes over, that seat's character spins once and "poofs" into the other one.
+**A character's look follows the AI, not the role.** Whichever seat uses Claude shows an **orange little octopus**; whichever uses Codex shows a **little cloud**; whichever uses Gemini shows a **purple little star** (all are original characters drawn for this project). So you may see two octopuses or two clouds; the screen labels them No. 1 and No. 2. The left side is always "plan · review" and the right side is always "build". When one runs out of quota and the other AI takes over, that seat's character spins once and "poofs" into the other one.
 
-## What's new in this version (v0.7)
+## What's new in this version (v0.8)
+
+| Feature | In plain words |
+|---|---|
+| **Gemini joins** | Besides Claude Code and Codex, you can now use Google's **Gemini CLI**. All three AIs can plan/review or build, and all can split into sub-agents. When one runs out of quota, whichever of the other two still has quota takes over (the PM too). Gemini's character is an original **purple little star** drawn for this project (not Google's logo). Install checks, sign-in, multiple accounts, model choice, stop and cool-down work the same as for the other two. Options: `--lead gemini`, `--coder gemini`, `--gemini-workers 2`, `--gemini-model`, `--gemini-account`. |
+| **English interface** | The launcher and dashboard have a **🌐 English / 🌐 繁中** switch at the top right. Your choice is saved (in `~/.claude-codex-collab/settings.json`) and used next time. In English, terminal messages, the health check and the PDF close-out report are in English too, and the AIs and the PM are asked to reply in English. Option: `--lang en` or `--lang zh`. The translation uses a built-in phrase table, so a few phrases that aren't in it yet stay in Chinese. |
+| **More models** | The model lists now include more mainstream models (14 Claude, 7 Codex, 14 Gemini), and you can also type a full model name. Sub-agents still use one tier lower than their main agent automatically. Run `node collab.mjs models` to see the list. |
+| **Old branding removed** | The leftover "Claude × Codex" label at the top left, in the PDF and in the docs is gone; it's all SoCollab now. |
+
+> **Note on Gemini:** Gemini CLI needs a paid Google AI plan (for example Google AI Pro / Ultra, or your company's Gemini Code Assist). From June 18, 2026, Google moved free-tier and Google One users to Antigravity CLI, so those accounts may not work in Gemini CLI. `node collab.mjs doctor` reminds you.
+
+## v0.7 additions
 
 | Feature | In plain words |
 |---|---|
@@ -129,11 +140,12 @@ After installing, **close PowerShell and open it again**, then check:
 node --version
 ```
 
-**2. Install the two AI command-line tools**
+**2. Install the AI command-line tools**
 
 ```powershell
 npm i -g @anthropic-ai/claude-code
 npm i -g @openai/codex
+npm i -g @google/gemini-cli   # only if you want Gemini
 ```
 
 > If you see "running scripts is disabled on this system", replace `npm` with `npm.cmd` and run it again, for example `npm.cmd i -g @openai/codex`. Later on, `claude` and `codex` can likewise be run as `claude.cmd` and `codex.cmd`.
@@ -151,6 +163,14 @@ codex login
 ```
 
 Choose **Sign in with ChatGPT** and sign in in the browser.
+
+If you want Gemini:
+
+```powershell
+gemini
+```
+
+Choose **Sign in with Google**, sign in with the Google account that has your paid plan, and type `/quit` when the chat screen shows. You can also press "Sign in" in the launcher's accounts section.
 
 **4. Unzip this project**
 
@@ -187,11 +207,12 @@ On Windows, the health check also tells you how the two AIs will be launched. Th
 > Open Terminal (in Applications → Utilities, or press ⌘ Space and search for Terminal).
 
 1. Install Node.js 20 or later: download the LTS version from https://nodejs.org (with Homebrew you can also `brew install node`).
-2. Install the two AI tools:
+2. Install the AI tools:
 
    ```bash
    npm i -g @anthropic-ai/claude-code
    npm i -g @openai/codex
+   npm i -g @google/gemini-cli   # only if you want Gemini (or brew install gemini-cli)
    ```
 
    If npm gives an `EACCES` permission error, use these two official installers instead:
@@ -466,7 +487,11 @@ After you edit it, both AIs reread and confirm it before their next turn. If eit
 | `--swap` | Swap roles: Codex plans/reviews, Claude builds |
 | `--lead claude --coder claude` | Use the same AI in both seats (two octopuses; `codex` gives two clouds) |
 | `--claude-workers 2` | Claude splits into 2 sub-agents while building (0–6) |
-| `--codex-workers 1` | Codex splits into 1 sub-agent while building (0–6; 8 in total across both at most) |
+| `--codex-workers 1` | Codex splits into 1 sub-agent while building (0–6) |
+| `--gemini-workers 1` | Gemini splits into 1 sub-agent while building (0–6; 8 in total across all three at most) |
+| `--lead gemini` | Gemini plans and reviews (`--coder gemini` makes it build) |
+| `--gemini-model flash` | Pick a Gemini model (`node collab.mjs models` shows the list) |
+| `--lang en` | Interface, messages and the PDF report in English, and the AIs are asked to reply in English (`zh` switches back; remembered) |
 | `--workers 3` | Older form: the AI that writes the code splits into 3 sub-agents |
 | `--perm full` | Permissions: `full` (default), `workspace`, `edits` (edit files only, most conservative) |
 | `--spec` | Spec mode (the PM asks in detail first; work starts when you press "Build from the spec") |

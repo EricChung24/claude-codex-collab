@@ -7,13 +7,13 @@
 
 <p align="center"><b>繁體中文</b> | <a href="README.en.md">English</a></p>
 
-<p align="center"><b>SoCollab：讓 Claude Code 和 Codex 一起把事情做完</b><br>
-一個 Claude Code × OpenAI Codex 的協作工具：一位規劃審查、一位動手寫，做到驗收通過為止。<br>
+<p align="center"><b>SoCollab：讓 Claude Code、Codex 和 Gemini 一起把事情做完</b><br>
+一個終端機 AI 協作工具：一位規劃審查、一位動手寫，做到驗收通過為止。介面有繁體中文和英文。<br>
 <a href="https://ericchung24.github.io/socollab/">線上展示</a> ・ <a href="#歡迎一起開發">歡迎一起開發</a> ・ <a href="LICENSE">MIT 授權</a></p>
 
 # SoCollab
 
-一個指令，讓 **Claude Code** 和 **OpenAI Codex** 兩個終端機 AI 一起完成同一個目標，並且用**瀏覽器儀表板**即時看兩位在做什麼。
+一個指令，讓 **Claude Code**、**OpenAI Codex**、**Google Gemini CLI** 這幾個終端機 AI 一起完成同一個目標，並且用**瀏覽器儀表板**即時看兩位在做什麼。
 
 **先看畫面：** [線上展示](https://ericchung24.github.io/socollab/)（重播一次示範任務的真實紀錄，不用安裝，手機也能看；右上角可以下載範例 PDF 結案報告）
 
@@ -36,9 +36,20 @@
 
 最多跑 3 輪「實作→審查」（可用 `--rounds` 調整）。想反過來（Codex 當主管、Claude 寫程式）就加 `--swap`；也可以兩個位置都用同一個 AI（`--lead claude --coder claude`）。
 
-**角色長相跟著 AI 走，不跟著職位走**：哪個位置用 Claude，那裡就是**橘色小章魚**；用 Codex 就是**小雲朵**（都是自己畫的原創角色）。所以有時會出現兩隻小章魚或兩朵小雲，畫面上會標 1號、2號，左邊永遠是「規劃・審查」，右邊永遠是「實作」。某一位沒額度、換另一個 AI 接手時，那個位置的角色會轉一圈「噗」地變身。
+**角色長相跟著 AI 走，不跟著職位走**：哪個位置用 Claude，那裡就是**橘色小章魚**；用 Codex 就是**小雲朵**，用 Gemini 就是**紫色小星星**（都是自己畫的原創角色）。所以有時會出現兩隻小章魚或兩朵小雲，畫面上會標 1號、2號，左邊永遠是「規劃・審查」，右邊永遠是「實作」。某一位沒額度、換另一個 AI 接手時，那個位置的角色會轉一圈「噗」地變身。
 
-## 這一版多了什麼（v0.7）
+## 這一版多了什麼（v0.8）
+
+| 功能 | 白話說明 |
+|---|---|
+| **加入 Gemini** | 除了 Claude Code 和 Codex，現在也能用 Google 的 **Gemini CLI**。三位 AI 都能當「規劃・審查」或「實作」，也都能分出子代理；某一位沒額度時，會換成另外兩位裡還有額度的那位接手（PM 也一樣）。Gemini 的角色是自己畫的**紫色小星星**（不是 Google 的標誌）。安裝檢查、登入、多個帳號、模型選擇、停止和冷卻都跟另外兩位一樣。指令：`--lead gemini`、`--coder gemini`、`--gemini-workers 2`、`--gemini-model`、`--gemini-account`。 |
+| **英文版介面** | 啟動頁和儀表板右上角有 **🌐 English／🌐 繁中** 切換鈕，選了會存起來（存在 `~/.claude-codex-collab/settings.json`），下次打開就是你上次選的語言。切成英文後，終端機訊息、健檢、PDF 結案報告也是英文，並且會請 AI 和 PM 用英文回覆。指令：`--lang en` 或 `--lang zh`。翻譯是用內建的對照表做的，少數沒收進對照表的字會維持中文。 |
+| **更多模型** | 模型清單加入更多主流型號（Claude 14 個、Codex 7 個、Gemini 14 個），也可以直接打完整的型號名稱。子代理一樣自動用比主代理低一階的模型。`node collab.mjs models` 可以看清單。 |
+| **拿掉舊字樣** | 左上角、PDF、說明文件裡剩下的「Claude × Codex 協作」字樣都拿掉了，統一叫 SoCollab。 |
+
+> **Gemini 要注意的地方：** Gemini CLI 要用付費的 Google AI 方案（例如 Google AI Pro／Ultra 或公司的 Gemini Code Assist）登入才能用。Google 從 2026 年 6 月 18 日起，把免費版和 Google One 的使用者改到 Antigravity CLI，這兩種帳號在 Gemini CLI 可能用不了。`node collab.mjs doctor` 會提醒你。
+
+## v0.7 加了什麼
 
 | 功能 | 白話說明 |
 |---|---|
@@ -127,11 +138,12 @@ winget install OpenJS.NodeJS.LTS
 node --version
 ```
 
-**2. 安裝兩個 AI 的終端機工具**
+**2. 安裝 AI 的終端機工具**
 
 ```powershell
 npm i -g @anthropic-ai/claude-code
 npm i -g @openai/codex
+npm i -g @google/gemini-cli   # 想用 Gemini 才要裝
 ```
 
 > 如果出現「因為這個系統上已停用指令碼執行」：把 `npm` 換成 `npm.cmd` 再跑一次，例如 `npm.cmd i -g @openai/codex`。之後的 `claude`、`codex` 也一樣可以換成 `claude.cmd`、`codex.cmd`。
@@ -149,6 +161,14 @@ codex login
 ```
 
 選 **Sign in with ChatGPT**，在瀏覽器登入。
+
+想用 Gemini 的話：
+
+```powershell
+gemini
+```
+
+選 **Sign in with Google**，在瀏覽器登入你付費方案的 Google 帳號，看到對話畫面後輸入 `/quit` 離開。也可以在啟動頁的「帳號」區按「登入」。
 
 **4. 解壓縮這個專案**
 
@@ -185,11 +205,12 @@ node collab.mjs doctor
 > 打開「終端機」（Terminal，在「應用程式 → 工具程式」裡，或按 ⌘ 空白鍵搜尋 Terminal）。
 
 1. 裝 Node.js 20 版以上：到 https://nodejs.org 下載 LTS 版安裝（有 Homebrew 的話也可以 `brew install node`）。
-2. 裝兩個 AI 工具：
+2. 裝 AI 工具：
 
    ```bash
    npm i -g @anthropic-ai/claude-code
    npm i -g @openai/codex
+   npm i -g @google/gemini-cli   # 想用 Gemini 才要裝（也可以 brew install gemini-cli）
    ```
 
    如果 npm 出現 `EACCES` 權限錯誤，改用這兩個官方裝法：
@@ -460,7 +481,11 @@ notepad .\todo-app\.collab\RULES.md
 | `--swap` | 角色互換：Codex 規劃/審查，Claude 實作 |
 | `--lead claude --coder claude` | 兩個位置用同一個 AI（兩隻小章魚；`codex` 就是兩朵小雲） |
 | `--claude-workers 2` | 實作時 Claude 分出 2 個子代理（0～6） |
-| `--codex-workers 1` | 實作時 Codex 分出 1 個子代理（0～6；兩種合計最多 8 個） |
+| `--codex-workers 1` | 實作時 Codex 分出 1 個子代理（0～6） |
+| `--gemini-workers 1` | 實作時 Gemini 分出 1 個子代理（0～6；三種合計最多 8 個） |
+| `--lead gemini` | 讓 Gemini 規劃・審查（`--coder gemini` 讓它實作） |
+| `--gemini-model flash` | 指定 Gemini 模型（`node collab.mjs models` 看清單） |
+| `--lang en` | 介面、訊息、PDF 報告用英文，也請 AI 用英文回覆（`zh` 換回繁中；會記住） |
 | `--workers 3` | 舊寫法：動手寫的那位 AI 分出 3 個子代理 |
 | `--perm full` | 權限：`full` 全開（預設）、`workspace`、`edits`（只改檔案，最保守） |
 | `--spec` | 規格書模式（PM 先細問，按「照規格書開發」才開工） |

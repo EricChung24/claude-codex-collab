@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// ── SoCollab：Claude × Codex 協作 ──────────────────────────
-// 比喻：兩位同事共用一張辦公桌（工作資料夾）和一本交接簿（.collab/LOG.md）。
+// ── SoCollab ──────────────────────────
+// 比喻：兩到三位同事（Claude、Codex、Gemini）共用一張辦公桌（工作資料夾）和一本交接簿（.collab/LOG.md）。
 //   一位當「主管」：先寫計畫，之後負責驗收（預設 Claude）
 //   一位當「工程師」：照計畫動手做，被退件就修（預設 Codex）
 // 上工前兩人都要先讀公司規定（.collab/RULES.md）並簽名確認。
@@ -14,7 +14,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmdir
 import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { ROLE_LABEL, runClaude, runCodex, runMock } from "./lib/agents.mjs";
+import { ROLE_LABEL, runClaude, runCodex, runGemini, runMock } from "./lib/agents.mjs";
 import { killAllRunning } from "./lib/proctree.mjs";
 import { extractText } from "./lib/docread.mjs";
 import { binFor } from "./lib/launch.mjs";
@@ -43,10 +43,11 @@ const HELP = `
   --workspace, -w <資料夾>   兩位 AI 一起工作的資料夾（預設 .\\workspace，不存在會自動建立）
   --rounds, -r <數字>        最多「實作→審查」幾輪（預設 3）
   --swap                     角色互換：Codex 規劃/審查，Claude 實作
-  --lead claude|codex        誰規劃/審查；--coder claude|codex 誰實作（可以兩個都用同一個 AI）
+  --lead claude|codex|gemini 誰規劃/審查；--coder claude|codex|gemini 誰實作（可以兩個都用同一個 AI）
   --workers <2-6>            實作時分成幾個子代理同時做（各用一份副本，做完合併回來；分身跟實作的 AI 同一種）
   --claude-workers <0-6>     開幾個 Claude 的分身（小章魚，模型低一階）
-  --codex-workers <0-6>      開幾個 Codex 的分身（小雲朵，模型低一階）；兩個可以一起用，合計最多 8 個
+  --codex-workers <0-6>      開幾個 Codex 的分身（小雲朵，模型低一階）
+  --gemini-workers <0-6>     開幾個 Gemini 的分身（小星星，模型低一階）；三種可以一起用，合計最多 8 個
   --perm <full|workspace|edits>  兩位 AI 的權限（預設 full 全開：不會停下來問，可以改檔案、跑指令）
                              workspace：可以改檔案、跑指令，但 Codex 只能改工作資料夾、Claude 保留它自己的檢查
                              edits：只能改檔案，不能跑指令（最保守）
@@ -54,11 +55,15 @@ const HELP = `
   --allow-shell              （舊選項）等於 --perm workspace
   --claude-model <名稱>      指定 Claude 模型（例如 opus、sonnet）
   --codex-model <名稱>       指定 Codex 模型（node collab.mjs models 看有哪些）
+  --gemini-model <名稱>      指定 Gemini 模型（例如 gemini-4-argon、flash）
   --claude-sub-model <名稱>  Claude 的子代理用哪個模型（預設：比主代理低一階）
   --codex-sub-model <名稱>   Codex 的子代理用哪個模型（預設：比主代理低一階）
+  --gemini-sub-model <名稱>  Gemini 的子代理用哪個模型（預設：比主代理低一階）
   --timeout <分鐘>           每一棒最多等幾分鐘（預設 20）
   --claude-account <名字>    這次用哪個 Claude 帳號（預設：account use 選的那個）
   --codex-account <名字>     這次用哪個 Codex 帳號
+  --gemini-account <名字>    這次用哪個 Gemini 帳號
+  --lang <zh|en>             介面、報告和 AI 回覆用哪種語言（預設：上次選的）
   --check-url <網址或檔名>   每次實作完，用真的瀏覽器打開它檢查（截圖、記下錯誤），結果交給審查
                              例如 http://localhost:5173 或 index.html（工作資料夾裡的檔案）
                              只看不動：不點按鈕、不填表單、不登入。第一次要先 node collab.mjs browser install
@@ -83,13 +88,13 @@ const HELP = `
 受保護的檔案：AI 動到 .env、金鑰、secrets/ 等（清單在 .collab\PROTECT.txt），
          或一次刪超過 5 個檔案，會先停下來等你決定繼續、還原或停止。
 
-換帳號（每個帳號是一個獨立的登入，登入交給 claude / codex 自己，這個程式不碰密碼）：
+換帳號（每個帳號是一個獨立的登入，登入交給 claude / codex / gemini 自己，這個程式不碰密碼）：
   node collab.mjs account add claude 工作       新增一個叫「工作」的 Claude 帳號
   node collab.mjs account login claude 工作     登入它（會開瀏覽器）
   node collab.mjs account use claude 工作       之後都用它（改回平常的登入：use claude default）
   node collab.mjs account logout codex 個人     登出
   node collab.mjs account remove codex 個人     刪掉這個帳號和它的登入
-  帳號種類寫 claude 或 codex；default 代表你平常直接打 claude / codex 時的那個登入。
+  帳號種類寫 claude、codex 或 gemini；default 代表你平常直接打 claude / codex / gemini 時的那個登入。
 
 範例：
   node collab.mjs ui
@@ -116,10 +121,14 @@ try {
       perm: { type: "string" },
       "claude-model": { type: "string" },
       "codex-model": { type: "string" },
+      "gemini-model": { type: "string" },
       "claude-sub-model": { type: "string" },
       "codex-sub-model": { type: "string" },
+      "gemini-sub-model": { type: "string" },
       "claude-account": { type: "string" },
       "codex-account": { type: "string" },
+      "gemini-account": { type: "string" },
+      lang: { type: "string" },
       timeout: { type: "string", default: "20" },
       resume: { type: "boolean", default: false },
       "auto-switch": { type: "boolean", default: false },
@@ -129,6 +138,7 @@ try {
       workers: { type: "string", default: "0" },
       "claude-workers": { type: "string" },
       "codex-workers": { type: "string" },
+      "gemini-workers": { type: "string" },
       "auto-close": { type: "boolean", default: false },
       port: { type: "string", default: "7788" },
       "no-dashboard": { type: "boolean", default: false },
@@ -144,13 +154,23 @@ try {
 }
 const { values: v, positionals } = parsed;
 
-// 換帳號：決定這次用哪個帳號（--claude-account / --codex-account 優先，否則用 account use 選的）
+// 語言：--lang、存的設定（啟動頁或儀表板切換時存的）、系統語言
+const { pickLang, translateConsole, langNote, normLang, saveLang } = await import("./lib/i18n.mjs");
+if (v.lang !== undefined && !normLang(v.lang)) {
+  console.error("--lang 要是 zh 或 en");
+  process.exit(2);
+}
+let uiLang = pickLang(v.lang);
+translateConsole(uiLang);
+const L = (zh, en) => (uiLang === "en" ? en : zh);
+
+// 換帳號：決定這次用哪個帳號（--claude-account / --codex-account / --gemini-account 優先，否則用 account use 選的）
 const { Accounts, DEFAULT: DEFAULT_ACCOUNT, checkName } = await import("./lib/accounts.mjs");
 const accounts = new Accounts();
 function pickAccounts() {
   const active = accounts.active();
   const out = {};
-  for (const a of ["claude", "codex"]) {
+  for (const a of ["claude", "codex", "gemini"]) {
     const raw = v[`${a}-account`];
     let name = active[a];
     if (raw !== undefined) {
@@ -176,7 +196,7 @@ if (positionals[0] === "account") {
   const colorOn = process.stdout.isTTY && !process.env.NO_COLOR;
   process.exit(await runAccountCli(positionals.slice(1), {
     accounts,
-    bins: { claude: binFor("claude"), codex: binFor("codex") },
+    bins: { claude: binFor("claude"), codex: binFor("codex"), gemini: binFor("gemini") },
     color: (code, text) => (colorOn ? `${code}${text}\x1b[0m` : text),
   }));
 }
@@ -188,6 +208,7 @@ if (positionals[0] === "doctor" && positionals.length === 1) {
   process.exit(await runDoctor({
     claudeBin: binFor("claude"),
     codexBin: binFor("codex"),
+    geminiBin: binFor("gemini"),
     port: Number.parseInt(v.port, 10) || 7788,
     workspace: v.workspace,
     accounts: pickAccounts(),
@@ -225,7 +246,9 @@ if (positionals[0] === "models" && positionals.length === 1) {
   for (const m of set.claude.list) console.log(`  ${m.id.padEnd(22)} ${m.label}　→ 子代理預設：${sub({ lead: m.id, sub: "", ...set.claude }).model}`);
   console.log(`\nCodex 可以用的模型（${cxl.from === "codex" ? "問 codex 本身得到的" : "codex 沒回答，用 models.json 的"}）：`);
   for (const m of cxl.list) console.log(`  ${m.id.padEnd(22)} ${m.label}　→ 子代理預設：${sub({ lead: m.id, sub: "", list: cxl.list, families: set.codex.families }).model}`);
-  console.log("\n用法：--claude-model opus --codex-model gpt-6.3-astra；子代理：--claude-sub-model、--codex-sub-model");
+  console.log("\nGemini 可以用的模型（清單在 models.json；auto、pro、flash、flash-lite 是 Gemini CLI 的別名）：");
+  for (const m of set.gemini.list) console.log(`  ${m.id.padEnd(22)} ${m.label}　→ 子代理預設：${sub({ lead: m.id, sub: "", ...set.gemini }).model}`);
+  console.log("\n用法：--claude-model opus --codex-model gpt-6.3-astra --gemini-model gemini-4-argon；子代理：--claude-sub-model、--codex-sub-model、--gemini-sub-model");
   process.exit(0);
 }
 
@@ -261,12 +284,13 @@ if (v.help || (!goal && !v.resume)) {
 
 const timeoutMin = Math.max(1, Number(v.timeout) || 20);
 const workersN = Math.min(MAX_WORKERS, Math.max(0, Number.parseInt(v.workers, 10) || 0)); // 0 或 1 = 不分身
-// 指定 Claude、Codex 各開幾個分身（有給就以這個為準；沒給就用 --workers，分身跟實作的 AI 同一種）
+// 指定 Claude、Codex、Gemini 各開幾個分身（有給就以這個為準；沒給就用 --workers，分身跟實作的 AI 同一種）
 const MAX_TOTAL_WORKERS = 8;
+const AI_NAMES = ["Claude", "Codex", "Gemini"];
 const wCount = (x) => Math.min(MAX_WORKERS, Math.max(0, Number.parseInt(x, 10) || 0));
-const workerPlan = v["claude-workers"] != null || v["codex-workers"] != null ? { Claude: wCount(v["claude-workers"]), Codex: wCount(v["codex-workers"]) } : null;
-if (workerPlan && workerPlan.Claude + workerPlan.Codex > MAX_TOTAL_WORKERS) {
-  console.error(`子代理合計最多 ${MAX_TOTAL_WORKERS} 個（你選了 Claude ${workerPlan.Claude} 個、Codex ${workerPlan.Codex} 個）`);
+const workerPlan = AI_NAMES.some((n) => v[`${n.toLowerCase()}-workers`] != null) ? Object.fromEntries(AI_NAMES.map((n) => [n, wCount(v[`${n.toLowerCase()}-workers`])])) : null;
+if (workerPlan && AI_NAMES.reduce((a, n) => a + workerPlan[n], 0) > MAX_TOTAL_WORKERS) {
+  console.error(`子代理合計最多 ${MAX_TOTAL_WORKERS} 個（你選了 ${AI_NAMES.map((n) => `${n} ${workerPlan[n]} 個`).join("、")}）`);
   process.exit(2);
 }
 const workspace = path.resolve(v.workspace);
@@ -281,10 +305,13 @@ const runAccounts = pickAccounts();
 const opts = {
   claudeBin: binFor("claude"),
   codexBin: binFor("codex"),
+  geminiBin: binFor("gemini"),
   claudeEnv: runAccounts.claude.env,
   codexEnv: runAccounts.codex.env,
+  geminiEnv: runAccounts.gemini.env,
   claudeModel: v["claude-model"],
   codexModel: v["codex-model"],
+  geminiModel: v["gemini-model"],
   allowShell: v["allow-shell"],
   perm: v.perm ?? (v["allow-shell"] ? "workspace" : "full"),
   timeoutMs: timeoutMin * 60_000,
@@ -293,7 +320,7 @@ if (!["full", "workspace", "edits"].includes(opts.perm)) {
   console.error(`--perm 只能是 full、workspace 或 edits（你給的是 ${opts.perm}）`);
   process.exit(2);
 }
-for (const k of ["claude-model", "codex-model", "claude-sub-model", "codex-sub-model"]) {
+for (const k of ["claude-model", "codex-model", "gemini-model", "claude-sub-model", "codex-sub-model", "gemini-sub-model"]) {
   if (v[k] && !MODEL_RE.test(v[k])) {
     console.error(`模型名稱看起來不對：${v[k]}（--${k}）`);
     process.exit(2);
@@ -307,13 +334,16 @@ const codexList = v.mock || v["codex-sub-model"] ? { list: modelSettings.codex.l
 const subPick = {
   Claude: subModelFor({ lead: opts.claudeModel, sub: v["claude-sub-model"], ...modelSettings.claude }),
   Codex: subModelFor({ lead: opts.codexModel, sub: v["codex-sub-model"], list: codexList.list, families: modelSettings.codex.families, subWhenDefault: modelSettings.codex.subWhenDefault }),
+  Gemini: subModelFor({ lead: opts.geminiModel, sub: v["gemini-sub-model"], ...modelSettings.gemini }),
 };
 opts.claudeSubModel = subPick.Claude.model;
 opts.codexSubModel = subPick.Codex.model;
+opts.geminiSubModel = subPick.Gemini.model;
 /** 這次實際用的模型（換過的話會記下原因），儀表板和報告會顯示 */
 const modelInfo = {
   Claude: { lead: opts.claudeModel || "", sub: subPick.Claude.model, subHow: subPick.Claude.how, fellBack: "" },
   Codex: { lead: opts.codexModel || "", sub: subPick.Codex.model, subHow: subPick.Codex.how, fellBack: "" },
+  Gemini: { lead: opts.geminiModel || "", sub: subPick.Gemini.model, subHow: subPick.Gemini.how, fellBack: "" },
 };
 
 // ─────────────────────────────────────────────────────────
@@ -326,10 +356,10 @@ const BOLD = "\x1b[1m";
 const banner = (text) => console.log("\n" + c(BOLD, `━━ ${text} ${"━".repeat(Math.max(4, 50 - text.length))}`));
 
 // 這次用的帳號（儀表板和收據會記下名字；default = 平常的登入）
-const accountNames = { Claude: runAccounts.claude.name, Codex: runAccounts.codex.name };
-if (!v.mock && (accountNames.Claude !== DEFAULT_ACCOUNT || accountNames.Codex !== DEFAULT_ACCOUNT)) {
+const accountNames = { Claude: runAccounts.claude.name, Codex: runAccounts.codex.name, Gemini: runAccounts.gemini.name };
+if (!v.mock && AI_NAMES.some((n) => accountNames[n] !== DEFAULT_ACCOUNT)) {
   const show = (n) => (n === DEFAULT_ACCOUNT ? "平常的登入" : n);
-  console.log(c(DIM, `帳號：Claude 用「${show(accountNames.Claude)}」、Codex 用「${show(accountNames.Codex)}」`));
+  console.log(c(DIM, `帳號：${AI_NAMES.map((n) => `${n} 用「${show(accountNames[n])}」`).join("、")}`));
 }
 
 // 網站檢查：找 Playwright（找不到就提醒怎麼裝，這次先跳過）
@@ -358,13 +388,19 @@ if (!v.mock && opts.perm === "full") {
 }
 if (!v.mock) {
   const m = (x) => x || "預設";
-  console.log(c(DIM, `模型：Claude ${m(modelInfo.Claude.lead)}（子代理 ${m(modelInfo.Claude.sub)}）、Codex ${m(modelInfo.Codex.lead)}（子代理 ${m(modelInfo.Codex.sub)}）`));
+  console.log(c(DIM, `模型：${AI_NAMES.map((n) => `${n} ${m(modelInfo[n].lead)}（子代理 ${m(modelInfo[n].sub)}）`).join("、")}`));
 }
 
 const AGENTS = {
   Claude: { name: "Claude", color: "\x1b[38;5;208m", run: runClaude, logName: "claude.log" },
   Codex: { name: "Codex", color: "\x1b[36m", run: runCodex, logName: "codex.log" },
+  Gemini: { name: "Gemini", color: "\x1b[38;5;69m", run: runGemini, logName: "gemini.log" },
 };
+// 選 English 時，每一張工單最前面加一段「用英文回覆」（中途切換語言，下一棒就生效）
+for (const a of Object.values(AGENTS)) {
+  const run = a.run;
+  a.run = (args) => run({ ...args, prompt: langNote(uiLang) + args.prompt });
+}
 
 // ─────────────────────────────────────────────────────────
 // 資料夾、收據、規則
@@ -560,7 +596,13 @@ if (v.resume) {
   appendFileSync(logMd, `\n**（${new Date().toLocaleString("zh-TW", { hour12: false })} 接著上次繼續）**\n`, "utf8");
 } else {
   runId = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14) + "-" + randomBytes(2).toString("hex");
-  const pick = (x) => (/^claude$/i.test(x ?? "") ? "Claude" : /^codex$/i.test(x ?? "") ? "Codex" : null);
+  const pick = (x) => AI_NAMES.find((n) => n.toLowerCase() === String(x ?? "").toLowerCase()) ?? null;
+  for (const [k, x] of [["lead", v.lead], ["coder", v.coder]]) {
+    if (x && !pick(x)) {
+      console.error(`--${k} 只能是 claude、codex 或 gemini（你給的是 ${x}）`);
+      process.exit(2);
+    }
+  }
   leadName = pick(v.lead) ?? (v.swap ? "Codex" : "Claude");
   coderName = pick(v.coder) ?? (v.lead && !v.coder ? (leadName === "Claude" ? "Codex" : "Claude") : v.swap ? "Claude" : "Codex");
   maxRounds = Math.max(1, Number.parseInt(v.rounds ?? "3", 10) || 3);
@@ -589,9 +631,9 @@ let approvalDecision = null; // 儀表板按下的決定
 const LIVE = new Set(["running", "paused", "needs_approval", "needs_switch", "clarifying", "milestone"]);
 const isPaused = () => pauseWanted || existsSync(pauseFile);
 const publicState = () => ({
-  runId, goal, status, lead: lead?.name ?? leadName, coder: coder?.name ?? coderName, quotaAsk, benched, autoSwitch: v["auto-switch"], maxRounds, mock: v.mock, accounts: accountNames, models: modelInfo, perm: opts.perm, workersMax: workerPool().length, workerPlan: workerCounts(), launcher: Boolean(process.env.COLLAB_LAUNCHER_URL), checkUrl: v["check-url"] ?? null,
+  runId, goal, status, lang: uiLang, lead: lead?.name ?? leadName, coder: coder?.name ?? coderName, quotaAsk, benched, autoSwitch: v["auto-switch"], maxRounds, mock: v.mock, accounts: accountNames, models: modelInfo, perm: opts.perm, workersMax: workerPool().length, workerPlan: workerCounts(), launcher: Boolean(process.env.COLLAB_LAUNCHER_URL), checkUrl: v["check-url"] ?? null,
   round: [...dashTurns].reverse().find((t) => t.round)?.round ?? 0,
-  acks: { Claude: Boolean(acks.Claude), Codex: Boolean(acks.Codex) },
+  acks: Object.fromEntries(AI_NAMES.map((n) => [n, Boolean(acks[n])])),
   pauseRequested: status === "running" && isPaused(),
   stopping: stopper.signal.aborted && LIVE.has(status),
   notes: notes.map(({ id, text, to, deliveredTo }) => ({ id, text, to, deliveredTo })),
@@ -653,7 +695,7 @@ function addNote(text, to = "next", source = "儀表板") {
   text = String(text ?? "").replace(/\r\n/g, "\n").trim();
   if (!text) return { ok: false, error: "內容是空的" };
   if (text.length > NOTE_MAX) return { ok: false, error: `太長了（最多 ${NOTE_MAX} 字）` };
-  if (!["next", "Claude", "Codex"].includes(to)) to = "next";
+  if (!["next", ...AI_NAMES].includes(to)) to = "next";
   if (!LIVE.has(status)) return { ok: false, error: "任務已經結束了" };
   const id = randomBytes(4).toString("hex");
   const rec = journal.write({ type: "note", runId, id, text, to, source });
@@ -764,7 +806,7 @@ const stopWatcher = setInterval(pollControlFiles, 700);
 let dash = null;
 if (!v["no-dashboard"]) {
   const port = Number.parseInt(v.port, 10) || 7788;
-  const handlers = { getState: publicState, onStop: requestStop, onPause: setPause, onNote: (text, to) => addNote(text, to), getDiff, getPrompt, getReport: reportHtml, getReportPdf: reportPdf, onApproval: decideApproval, onSwitch: decideSwitch, onSwitchBack: requestSwitchBack, getShot, onPm: askPm, onSpec: specInput, onMilestone: milestoneInput, getDoc };
+  const handlers = { getState: publicState, onStop: requestStop, onPause: setPause, onNote: (text, to) => addNote(text, to), getDiff, getPrompt, getReport: reportHtml, getReportPdf: reportPdf, onApproval: decideApproval, onSwitch: decideSwitch, onSwitchBack: requestSwitchBack, getShot, onPm: askPm, onSpec: specInput, onMilestone: milestoneInput, getDoc, onLang: (l) => { const n = normLang(l); if (!n) return { ok: false, error: "lang 要是 zh 或 en" }; uiLang = n; return saveLang(n); } };
   dash = await startDashboard({ port, lan: v.lan, ...handlers });
   if (dash.error) dash = await startDashboard({ port: 0, lan: v.lan, ...handlers });
   if (dash.error) {
@@ -773,10 +815,10 @@ if (!v["no-dashboard"]) {
   }
 }
 
-console.log(c(BOLD, `\nSoCollab：Claude × Codex 協作${v.mock ? "（測試用假 AI）" : ""}`));
+console.log(c(BOLD, `\nSoCollab${v.mock ? "（測試用假 AI）" : ""}`));
 console.log(`目標：${goal}`);
-console.log(`工作資料夾：${workspace}`);
-console.log(`規劃/審查：${lead.name}　實作：${coder.name}　最多 ${maxRounds} 輪`);
+console.log(L(`工作資料夾：${workspace}`, `Workspace: ${workspace}`));
+console.log(L(`規劃/審查：${lead.name}　實作：${coder.name}　最多 ${maxRounds} 輪`, `Plan/review: ${lead.name} · Build: ${coder.name} · up to ${maxRounds} rounds`));
 console.log(c(DIM, `交接簿：${logMd}`));
 console.log(c(DIM, `規則：${rulesFile}`));
 if (dash) {
@@ -788,12 +830,13 @@ if (dash) {
   if (!v["no-open"] && process.stdout.isTTY) openBrowser(dash.urls[0]);
 } else {
   console.log(c(DIM, process.platform === "win32"
-    ? `另開 PowerShell 可以看原始紀錄：Get-Content "${path.join(collabDir, coder.logName)}" -Wait -Encoding UTF8`
-    : `另開終端機可以看原始紀錄：tail -f '${path.join(collabDir, coder.logName).replace(/'/g, "'\\''")}'`));
+    ? `${L("另開 PowerShell 可以看原始紀錄", "Raw log in another PowerShell")}: Get-Content "${path.join(collabDir, coder.logName)}" -Wait -Encoding UTF8`
+    : `${L("另開終端機可以看原始紀錄", "Raw log in another terminal")}: tail -f '${path.join(collabDir, coder.logName).replace(/'/g, "'\\''")}'`));
 }
 console.log(c(DIM, "緊急停止：儀表板紅色按鈕、Ctrl+C，或在 .collab 裡建立 STOP 檔"));
 console.log(c(DIM, "插話：儀表板的留言框，或存成 .collab\\NOTE.txt　暫停：儀表板按鈕，或建立 .collab\\PAUSE"));
-console.log(c(DIM, `受保護的檔案（動到會先停下來問你）：${protectRules.map((r) => r.raw).join("、") || "（沒有設定）"}　規則檔：.collab\\PROTECT.txt`));
+console.log(c(DIM, L(`受保護的檔案（動到會先停下來問你）：${protectRules.map((r) => r.raw).join("、") || "（沒有設定）"}　規則檔：.collab\\PROTECT.txt`,
+  `Protected files (touching them pauses to ask you): ${protectRules.map((r) => r.raw).join(", ") || "(none)"} · rules file: .collab\\PROTECT.txt`)));
 
 function openBrowser(url) {
   try {
@@ -959,7 +1002,7 @@ async function runTurn(agent, role, prompt, round) {
     res = { ok: false, exitCode: null, text: "", error: `程式錯誤：${err?.message ?? err}` };
   }
   // 選的模型不能用（打錯、沒權限、帳號方案沒有）：改回 CLI 的預設模型，這一棒重跑一次
-  const modelKey = agent.name === "Claude" ? "claudeModel" : "codexModel";
+  const modelKey = `${agent.name.toLowerCase()}Model`;
   if (!v.mock && !res.ok && !res.stopped && !stopper.signal.aborted && opts[modelKey] && looksModelUnavailable(`${res.error ?? ""}\n${res.text ?? ""}`)) {
     const bad = opts[modelKey];
     say(`⚠ 模型 ${bad} 不能用，改用 ${agent.name} 的預設模型重跑這一棒`);
@@ -973,7 +1016,7 @@ async function runTurn(agent, role, prompt, round) {
     }
   }
   // 模擬模式也能試「沒額度」：COLLAB_MOCK_QUOTA=Claude:3 → Claude 從第 3 棒開始說沒額度（換人或換回來前）
-  const mq = v.mock ? String(process.env.COLLAB_MOCK_QUOTA ?? "").match(/^(Claude|Codex):(\d+)$/) : null;
+  const mq = v.mock ? String(process.env.COLLAB_MOCK_QUOTA ?? "").match(/^(Claude|Codex|Gemini):(\d+)$/) : null;
   if (mq && mq[1] === agent.name && n >= Number(mq[2]) && !mockQuotaCleared.has(agent.name) && res.ok) {
     res = { ok: false, exitCode: 1, text: "", error: "You've hit your usage limit · resets 3:00 PM（示範）" };
   }
@@ -1078,7 +1121,7 @@ function getShot(name) {
 
 function buildSummary() {
   const per = {};
-  for (const name of ["Claude", "Codex"]) per[name] = { turns: 0, secs: 0 };
+  for (const name of AI_NAMES) per[name] = { turns: 0, secs: 0 };
   for (const t of dashTurns) {
     if (t.status === "running") continue;
     per[t.agent].turns++;
@@ -1092,7 +1135,7 @@ function buildSummary() {
   const diffStats = base ? saveDiffs(`${runId}-summary.json`, base, after, changes) : null;
   const rounds = dashTurns.reduce((m, t) => Math.max(m, t.round || 0), 0);
   const notesUsed = notes.filter((x) => x.deliveredTo != null && !x.auto).length;
-  return { per, rounds, maxRounds, turns: dashTurns.length, changes, diffStats, notesUsed, totalSecs: per.Claude.secs + per.Codex.secs };
+  return { per, rounds, maxRounds, turns: dashTurns.length, changes, diffStats, notesUsed, totalSecs: AI_NAMES.reduce((a, n) => a + per[n].secs, 0) };
 }
 
 // ─────────────────────────────────────────────────────────
@@ -1206,17 +1249,30 @@ function recordOp(agentName, n, text) {
 const mockQuotaCleared = new Set();
 const switchFile = path.join(collabDir, "SWITCH");
 let switchBackWanted = null;
-const otherOf = (agent) => (agent.name === "Claude" ? AGENTS.Codex : AGENTS.Claude);
+/** 這次有上場的 AI（主代理、實作、有開分身的） */
+function teamNames() {
+  const plan = workerPlan ?? {};
+  return AI_NAMES.filter((n) => n === origRoles.lead || n === origRoles.coder || (plan[n] || 0) > 0);
+}
+/** 換誰接手：先找這次有上場、還有額度的；都沒有再找其他 AI（照 Claude → Codex → Gemini） */
+function othersOf(name, skip = []) {
+  const team = teamNames();
+  const ok = (n) => n !== name && !benched[n] && !skip.includes(n);
+  return [...team.filter(ok), ...AI_NAMES.filter((n) => !team.includes(n) && ok(n))];
+}
+const otherOf = (agent, skip = []) => AGENTS[othersOf(agent.name, skip)[0] ?? AI_NAMES.find((n) => n !== agent.name)];
 function quotaOptions(agent) {
   const key = agent.name.toLowerCase();
   const opts2 = [];
-  const other = otherOf(agent);
-  if (!benched[other.name]) opts2.push({ id: "other", label: `換 ${other.name} 接手（${agent.name} 原本的工作也交給 ${other.name}）` });
+  const team = teamNames();
+  for (const o of othersOf(agent.name)) {
+    opts2.push({ id: `other:${o}`, label: L(`換 ${o} 接手（${agent.name} 原本的工作也交給 ${o}）${team.includes(o) ? "" : `　這次還沒用到 ${o}，要先裝好、登入`}`, `Hand over to ${o} (${agent.name}'s work goes to ${o} too)${team.includes(o) ? "" : `. ${o} isn't on this team yet; it must be installed and signed in`}`) });
+  }
   for (const name of accounts.list(key)) {
     if (name === accountNames[agent.name]) continue;
-    opts2.push({ id: `account:${name}`, label: `換成 ${agent.name} 的另一個帳號「${name === DEFAULT_ACCOUNT ? "平常的登入" : name}」` });
+    opts2.push({ id: `account:${name}`, label: L(`換成 ${agent.name} 的另一個帳號「${name === DEFAULT_ACCOUNT ? "平常的登入" : name}」`, `Use another ${agent.name} account: "${name === DEFAULT_ACCOUNT ? "usual sign-in" : name}"`) });
   }
-  opts2.push({ id: "retry", label: `再試一次 ${agent.name}（額度回來了再按）` });
+  opts2.push({ id: "retry", label: L(`再試一次 ${agent.name}（額度回來了再按）`, `Try ${agent.name} again (once the quota is back)`) });
   return opts2;
 }
 function decideSwitch(decision) {
@@ -1250,7 +1306,8 @@ async function quotaGate(agent, role, n, res) {
   console.log("\n" + c("\x1b[33m" + BOLD, `⚠ ${agent.name} 沒有額度了${reset ? `（大約 ${reset} 恢復）` : ""}。`));
   let decision = null;
   if (v["auto-switch"]) {
-    decision = options.find((o) => o.id.startsWith("account:"))?.id ?? options.find((o) => o.id === "other")?.id ?? null;
+    const team = teamNames();
+    decision = options.find((o) => o.id.startsWith("account:"))?.id ?? options.find((o) => o.id.startsWith("other:") && team.includes(o.id.slice(6)))?.id ?? null;
     if (decision) console.log(c(DIM, `   --auto-switch：自動選「${options.find((o) => o.id === decision).label}」`));
   }
   if (!decision) {
@@ -1264,7 +1321,8 @@ async function quotaGate(agent, role, n, res) {
       if (stopper.signal.aborted) decision = "stop";
       else if (quotaDecision) decision = quotaDecision;
       else if (existsSync(switchFile)) {
-        const want = readFileSync(switchFile, "utf8").trim();
+        let want = readFileSync(switchFile, "utf8").trim();
+        if (want === "other") want = options.find((o) => o.id.startsWith("other:"))?.id ?? want; // 舊寫法：other = 第一個候選
         rmSync(switchFile, { force: true });
         if (options.some((o) => o.id === want)) decision = want;
         else console.log(c("\x1b[31m", `   SWITCH 檔的內容「${want}」不認得`));
@@ -1279,8 +1337,8 @@ async function quotaGate(agent, role, n, res) {
     console.log(c("\x1b[32m", `↪ ${text}`));
     appendFileSync(logMd, `\n> ${text}\n`, "utf8");
   };
-  if (decision === "other") {
-    const other = otherOf(agent);
+  if (decision.startsWith("other:")) {
+    const other = AGENTS[decision.slice(6)] ?? otherOf(agent);
     benched[agent.name] = { at: new Date().toISOString(), reset, roles: [lead === agent ? "lead" : null, coder === agent ? "coder" : null].filter(Boolean) };
     if (lead === agent) lead = other;
     if (coder === agent) coder = other;
@@ -1290,8 +1348,7 @@ async function quotaGate(agent, role, n, res) {
     const name = decision.slice("account:".length);
     const key = agent.name.toLowerCase();
     const patch = accounts.envPatch(key, name);
-    if (key === "claude") opts.claudeEnv = patch;
-    else opts.codexEnv = patch;
+    opts[`${key}Env`] = patch;
     accountNames[agent.name] = name;
     mockQuotaCleared.add(agent.name);
     note(`${agent.name} 改用帳號「${name === DEFAULT_ACCOUNT ? "平常的登入" : name}」`);
@@ -1414,14 +1471,14 @@ async function finish(finalStatus, message) {
   console.log(c(color, message));
   console.log("");
   console.log(`總共 ${summary.turns} 棒、${summary.rounds} 輪，AI 實際工作 ${fmtSecs(summary.totalSecs)}`);
-  for (const name of ["Claude", "Codex"]) console.log(`  ${name}：${summary.per[name].turns} 棒，${fmtSecs(summary.per[name].secs)}`);
+  for (const name of AI_NAMES.filter((n) => n !== "Gemini" || summary.per.Gemini.turns)) console.log(`  ${name}：${summary.per[name].turns} 棒，${fmtSecs(summary.per[name].secs)}`);
   if (summary.notesUsed) console.log(`  你插話：${summary.notesUsed} 則`);
   console.log(`資料夾總變化：${describeChanges(summary.changes)}`);
   const reportFile = saveReport();
   if (reportFile) console.log(c(DIM, `整份報告（可離線打開、可重播）：${reportFile}`));
   const pdfFile = savePdf();
   if (pdfFile) console.log(c(DIM, `正式結案報告（PDF）：${pdfFile}`));
-  appendFileSync(logMd, `\n**結果：${message}**\n\n_總共 ${summary.turns} 棒、${summary.rounds} 輪；Claude ${fmtSecs(summary.per.Claude.secs)}，Codex ${fmtSecs(summary.per.Codex.secs)}；${describeChanges(summary.changes)}_\n`, "utf8");
+  appendFileSync(logMd, `\n**結果：${message}**\n\n_總共 ${summary.turns} 棒、${summary.rounds} 輪；${AI_NAMES.filter((n) => summary.per[n].turns).map((n) => `${n} ${fmtSecs(summary.per[n].secs)}`).join("，") || "沒有人上場"}；${describeChanges(summary.changes)}_\n`, "utf8");
   if (dash) {
     // 等一下，讓儀表板拿到最後的狀態再關
     await new Promise((r) => setTimeout(r, Number(process.env.COLLAB_DASH_LINGER_MS ?? 2500)));
@@ -1453,7 +1510,8 @@ function switchPm(to, why) {
 
 /** 叫 PM 想一次（只讀）。沒額度就自動換另一位 AI 當 PM，再試一次 */
 async function pmRun(prompt, mockText) {
-  for (let tries = 0; tries < 3; tries++) {
+  const pmTried = new Set();
+  for (let tries = 0; tries < AI_NAMES.length + 1; tries++) {
     if (stopper.signal.aborted) return { ok: false, error: "已緊急停止" };
     const name = pmName ?? origRoles.lead;
     const agent = AGENTS[name];
@@ -1476,14 +1534,15 @@ async function pmRun(prompt, mockText) {
     }
     if (res.ok) return { ...res, text: redact(res.text) };
     if (looksOutOfQuota(`${res.error ?? ""}\n${res.text ?? ""}`)) {
-      const other = otherOf(agent).name;
-      if (other === name) return res;
+      const other = othersOf(name, [...pmTried])[0];
+      pmTried.add(name);
+      if (!other || other === name) return res;
       switchPm(other, `${name} 沒額度了`);
       continue;
     }
     return res;
   }
-  return { ok: false, error: "兩位 AI 都沒有額度" };
+  return { ok: false, error: "所有 AI 都沒有額度" };
 }
 
 /** 最近發生的事（給 PM 看） */
@@ -1626,7 +1685,7 @@ async function specInterview() {
       updateTasks(md, "規格書");
       appendFileSync(logMd, `\n## 📝 規格書（使用者確認）\n\n已存成 SPEC.md，之後照它開發和驗收。\n`, "utf8");
       console.log(c("\x1b[32m", "✔ 規格書確認了，存成 SPEC.md，照它開發"));
-      pmPush("pm", "規格書確認好了，存在工作資料夾的 SPEC.md。接下來大家照它開發，驗收也照它來。", { by: pmName ?? origRoles.lead });
+      pmPush("pm", L("規格書確認好了，存在工作資料夾的 SPEC.md。接下來大家照它開發，驗收也照它來。", "The spec is confirmed and saved as SPEC.md in the workspace. Everyone builds and reviews against it from now on."), { by: pmName ?? origRoles.lead });
       break;
     }
     if (a.action === "answer") {
@@ -1693,7 +1752,7 @@ async function milestone(final, message) {
     journal.write({ type: "milestone_continue", runId, text: a.text });
     pmPush("user", a.text);
     tasks = mergeTasks(tasks, [{ text: a.text.split("\n")[0].slice(0, 120), done: false }]);
-    pmPush("pm", "收到，我把這個新需求交給大家接著做。", { by: pmName ?? origRoles.lead, relays: [{ to: "next", text: a.text }] });
+    pmPush("pm", L("收到，我把這個新需求交給大家接著做。", "Got it, I've passed the new requirement on to the team."), { by: pmName ?? origRoles.lead, relays: [{ to: "next", text: a.text }] });
   }
   return a;
 }
@@ -1724,11 +1783,13 @@ let nextSubtasks = []; // 下一個實作棒要拆的子任務（從規劃或審
 // 每個 AI 開幾個分身：照你的設定；沒額度被換下來的 AI，它的分身交給另一位
 function workerCounts() {
   const coderNow = coder?.name ?? coderName;
-  const counts = workerPlan ? { ...workerPlan } : { Claude: 0, Codex: 0, [coderNow]: workersN > 1 ? workersN : 0 };
-  for (const name of ["Claude", "Codex"]) {
-    const other = name === "Claude" ? "Codex" : "Claude";
+  const counts = workerPlan ? { ...workerPlan } : { ...Object.fromEntries(AI_NAMES.map((n) => [n, 0])), [coderNow]: workersN > 1 ? workersN : 0 };
+  for (const name of AI_NAMES) {
     if ((benched[name] || poolOut[name]) && counts[name]) {
-      if (!benched[other] && !poolOut[other]) counts[other] = Math.min(MAX_TOTAL_WORKERS, (counts[other] || 0) + counts[name]);
+      // 交給另一位還有額度、這次有上場的 AI（優先：已經有分身的、再來是實作的）
+      const cands = othersOf(name).filter((o) => !poolOut[o]);
+      const other = cands.find((o) => counts[o] > 0) ?? cands.find((o) => o === coderNow) ?? cands.find((o) => teamNames().includes(o));
+      if (other) counts[other] = Math.min(MAX_TOTAL_WORKERS, (counts[other] || 0) + counts[name]);
       counts[name] = 0;
     }
   }
@@ -1738,13 +1799,13 @@ function workerCounts() {
 function workerPool() {
   const counts = workerCounts();
   const first = coder?.name ?? coderName ?? "Claude";
-  const order = [first, first === "Claude" ? "Codex" : "Claude"];
+  const order = [first, ...AI_NAMES.filter((n) => n !== first)];
   const out = [];
-  for (let k = 0; k < Math.max(counts.Claude || 0, counts.Codex || 0); k++) for (const name of order) if (k < (counts[name] || 0)) out.push(name);
+  for (let k = 0; k < Math.max(...AI_NAMES.map((n) => counts[n] || 0)); k++) for (const name of order) if (k < (counts[name] || 0)) out.push(name);
   return out.length > 1 ? out.slice(0, MAX_TOTAL_WORKERS) : [];
 }
 function poolWho(pool = workerPool()) {
-  return ["Claude", "Codex"].map((name) => [name, pool.filter((x) => x === name).length]).filter(([, n]) => n).map(([name, n]) => `${name} ${n} 個`).join("、");
+  return AI_NAMES.map((name) => [name, pool.filter((x) => x === name).length]).filter(([, n]) => n).map(([name, n]) => `${name} ${n} 個`).join("、");
 }
 function poolAsk() {
   const pool = workerPool();
@@ -1756,7 +1817,7 @@ async function runWorkers(agent, prompt, subs, dt, say, logFile, round, signal) 
   const pool = workerPool();
   const who = subs.map((_, k) => pool[k % (pool.length || 1)] ?? agent.name);
   const subModelOf = (name) => (v.mock ? "" : modelInfo[name]?.sub || "");
-  const woptsOf = (name) => ({ ...opts, ...(name === "Claude" ? { claudeModel: subModelOf(name) || opts.claudeModel } : { codexModel: subModelOf(name) || opts.codexModel }) });
+  const woptsOf = (name) => ({ ...opts, [`${name.toLowerCase()}Model`]: subModelOf(name) || opts[`${name.toLowerCase()}Model`] });
   const logOf = (name) => (name === agent.name ? logFile : path.join(collabDir, AGENTS[name].logName));
   for (const name of new Set(who)) if (name !== agent.name) appendFileSync(logOf(name), `\n--- ${runId} 第 ${dt.n} 棒（${name} 的分身，幫 ${agent.name} 實作） ---\n`);
   dt.workers = subs.map((x, k) => ({ i: k + 1, title: x.title, status: "running", agent: who[k], model: subModelOf(who[k]), last: "" }));
@@ -1805,7 +1866,8 @@ async function runWorkers(agent, prompt, subs, dt, say, logFile, round, signal) 
   for (const r of outOf) {
     if (r.agent === agent.name || poolOut[r.agent]) continue;
     poolOut[r.agent] = true;
-    say(`⚠ ${r.agent} 的分身沒額度了，之後要開的分身都交給 ${r.agent === "Claude" ? "Codex" : "Claude"}`);
+    const to = othersOf(r.agent).filter((o) => !poolOut[o])[0];
+    say(`⚠ ${r.agent} 的分身沒額度了，之後要開的分身${to ? `都交給 ${to}` : "先不開"}`);
     journal.write({ type: "workers_quota", runId, n: dt.n, agent: r.agent });
   }
   const text = results.map((r) => `### 子代理 ${r.i}（${r.agent}）：${subs[r.i - 1].title}\n${r.ok ? r.text : `❌ ${String(r.error ?? "").split("\n")[0]}`}`).join("\n\n") +
