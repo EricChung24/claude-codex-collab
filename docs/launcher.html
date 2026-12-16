@@ -996,8 +996,15 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
   /* 狀態標籤和連線文字 */
   .conn { color: var(--faint); }
 
-  /* 兩位 AI 的卡片：大圓角，安靜一點的邊；工作中的那位才發光 */
+  /* 兩位 AI 的卡片：大圓角，安靜一點的邊；工作中的那位才發光。
+     工作中不再上下浮動（會讓兩張卡片差幾 px 沒對齊），改成光暈慢慢呼吸 */
   .agent { border-radius: var(--r-xl); }
+  @keyframes breathe { 0%, 100% { transform: none; filter: none; } 50% { transform: none; filter: brightness(1.06); } }
+
+  /* 底部的冷卻和停止：一樣高，排成整齊的一列 */
+  .stopbar .stop, .stopbar .pause { box-sizing: border-box; min-height: 48px; padding-top: 0; padding-bottom: 0; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+  .stopbar .pause { border-width: 1px; }
+  @media (max-height: 760px) { .stopbar .stop, .stopbar .pause { min-height: 40px; } }
 
   /* 按下去的回饋 */
   .btn:not(:disabled):active, .nb-go:active, .stop:active, .pause:active { transform: scale(.97); }
