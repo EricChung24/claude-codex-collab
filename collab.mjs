@@ -15,7 +15,7 @@ import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { ROLE_LABEL, runClaude, runCodex, runMock } from "./lib/agents.mjs";
-import { startDashboard } from "./lib/dashboard.mjs";
+import { buildSnapshot, startDashboard, staticSnapshotHtml } from "./lib/dashboard.mjs";
 import { fileDiff } from "./lib/diff.mjs";
 import { Journal, describeChanges, diffSnapshots, snapshot } from "./lib/journal.mjs";
 import { DEFAULT_PROTECT, findProtected, parseProtect } from "./lib/protect.mjs";
@@ -248,7 +248,7 @@ if (v.resume) {
         n: e.n, agent: e.agent, role: e.role, round: e.round,
         status: e.ok ? "skipped" : e.stopped ? "stopped" : "failed",
         secs: e.secs, exitCode: e.exitCode, changes: e.changes, text, error: e.error, approved: e.approved,
-        diffFile: e.diffFile, diffStats: e.diffStats, protectedHits: e.protectedHits,
+        diffFile: e.diffFile, diffStats: e.diffStats, protectedHits: e.protectedHits, promptFile: e.promptFile,
       });
       if (e.ok && e.role === "ack" && e.rulesHash === rulesHash) acks[e.agent] = rulesHash;
       if (e.ok && e.role !== "ack") doneWork.push({ role: e.role, round: e.round, agent: e.agent, text, approved: e.approved });
@@ -439,7 +439,7 @@ const stopWatcher = setInterval(pollControlFiles, 700);
 let dash = null;
 if (!v["no-dashboard"]) {
   const port = Number.parseInt(v.port, 10) || 7788;
-  const handlers = { getState: publicState, onStop: requestStop, onPause: setPause, onNote: (text, to) => addNote(text, to), getDiff, onApproval: decideApproval };
+  const handlers = { getState: publicState, onStop: requestStop, onPause: setPause, onNote: (text, to) => addNote(text, to), getDiff, getPrompt, getReport: reportHtml, onApproval: decideApproval };
   dash = await startDashboard({ port, lan: v.lan, ...handlers });
   if (dash.error) dash = await startDashboard({ port: 0, lan: v.lan, ...handlers });
   if (dash.error) {
@@ -566,7 +566,10 @@ async function runTurn(agent, role, prompt, round) {
     prompt += `\n\n使用者在進行中補充了以下指示（請優先照做；如果和規則衝突，以規則為準並在回覆裡說明）：\n<<<補充\n${got.map((x, i) => `${i + 1}. ${x.text}`).join("\n")}\n補充>>>`;
   }
 
-  const dt = { n, agent: agent.name, role, round, status: "running", lines: [], startedAt: Date.now(), notes: got.map((x) => x.text) };
+  // 工單收據：這一棒實際交給 AI 的完整內容（儀表板可以點開看）
+  let promptFile;
+  try { promptFile = journal.saveTurnText(runId, n, agent.name, `${role}-prompt`, prompt); } catch {}
+  const dt = { n, agent: agent.name, role, round, status: "running", lines: [], startedAt: Date.now(), notes: got.map((x) => x.text), promptFile };
   dashTurns.push(dt);
 
   const tag = c(agent.color + BOLD, `[${agent.name}·${ROLE_LABEL[role]}]`);
@@ -606,6 +609,7 @@ async function runTurn(agent, role, prompt, round) {
     ok: res.ok, stopped: Boolean(res.stopped), exitCode: res.exitCode ?? null, secs, changes, textFile,
     error: res.ok ? undefined : res.error, approved, rulesHash: role === "ack" ? rulesHash : undefined,
     diffFile: diffStats ? diffFile : undefined, diffStats: diffStats ?? undefined, protectedHits: hits.length ? hits : undefined,
+    promptFile,
   });
   Object.assign(dt, {
     status: res.ok ? "ok" : res.stopped ? "stopped" : "failed",
@@ -702,6 +706,32 @@ function getDiff(nRaw, file) {
   if (!data) return { ok: false, error: "找不到這一棒的差異紀錄" };
   const d = data.files.find((x) => x.path === file);
   return d ? { ok: true, ...d } : { ok: false, error: "這一棒沒有改這個檔案" };
+}
+
+// 工單：某一棒實際交給 AI 的完整內容
+function getPrompt(nRaw) {
+  const t = dashTurns.find((x) => String(x.n) === String(nRaw));
+  if (!t) return { ok: false, error: "找不到這一棒" };
+  if (!t.promptFile) return { ok: false, error: "這一棒沒有留下工單（可能是舊版跑的）" };
+  const text = journal.readTurnText(t.promptFile);
+  return text ? { ok: true, n: t.n, agent: t.agent, role: t.role, text } : { ok: false, error: "工單檔案不見了" };
+}
+
+// 整份報告：一個可以離線打開、也能「重播」的 HTML 檔
+function reportHtml() {
+  return staticSnapshotHtml(buildSnapshot(publicState(), getDiff, getPrompt));
+}
+function saveReport() {
+  try {
+    const dir = path.join(collabDir, "reports");
+    mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, `${runId}.html`);
+    writeFileSync(file, reportHtml(), "utf8");
+    return file;
+  } catch (err) {
+    console.log(c(DIM, `（報告沒有存成功：${err?.message ?? err}）`));
+    return null;
+  }
 }
 
 // ─────────────────────────────────────────────────────────
@@ -826,6 +856,8 @@ async function finish(finalStatus, message) {
   for (const name of ["Claude", "Codex"]) console.log(`  ${name}：${summary.per[name].turns} 棒，${fmtSecs(summary.per[name].secs)}`);
   if (summary.notesUsed) console.log(`  你插話：${summary.notesUsed} 則`);
   console.log(`資料夾總變化：${describeChanges(summary.changes)}`);
+  const reportFile = saveReport();
+  if (reportFile) console.log(c(DIM, `整份報告（可離線打開、可重播）：${reportFile}`));
   appendFileSync(logMd, `\n**結果：${message}**\n\n_總共 ${summary.turns} 棒、${summary.rounds} 輪；Claude ${fmtSecs(summary.per.Claude.secs)}，Codex ${fmtSecs(summary.per.Codex.secs)}；${describeChanges(summary.changes)}_\n`, "utf8");
   if (dash) {
     // 等一下，讓儀表板拿到最後的狀態再關
