@@ -40,7 +40,24 @@ At most 3 rounds of "build → review" (change it with `--rounds`). To swap role
 
 **A character's look follows the AI, not the role.** Whichever seat uses Claude shows an **orange little octopus**; whichever uses Codex shows a **little cloud**; whichever uses Gemini shows a **purple little star** (all are original characters drawn for this project). So you may see two octopuses or two clouds; the screen labels them No. 1 and No. 2. The left side is always "plan · review" and the right side is always "build". When one runs out of quota and the other AI takes over, that seat's character spins once and "poofs" into the other one.
 
-## What's new in this version (v0.10)
+## What's new in this version (v0.11)
+
+| Change | In plain words |
+|---|---|
+| **A more refined look** | A smaller set of colors, soft shadows and frosted glass on the cards, retuned spacing and animation speed, and less visual noise. The pixel octopus, cloud and star stay. |
+| **Better frames** | Every frame uses the same thin border with a faint gradient edge and the same corner radius. Each AI's card has its own light tint, and **only the AI that is working glows**, so you can see at a glance who is busy. |
+| **Starry sky with the Milky Way** | The launcher, the dashboard and the demo pages now sit on a starry sky with a Milky Way band, faint nebula, twinkling stars and the odd shooting star. It is all drawn by code (original, no image files), text stays readable and nothing is covered. With "Motion" off or "reduce motion" set in your system, it draws one still frame; in a background tab it stops to save power. |
+| **The dashboard updates instantly** | Before, the dashboard asked "anything new?" once a second, so AI output took about 0.5 s on average and up to about 1 s to show. Now SoCollab **pushes** new output the moment it arrives: about **0.03 s** on average and **0.06 s** for 95% of lines. Log files are written in batches, process checks share one scan, the dashboard redraws only the turns that changed, and a background tab updates at most once a second. The AI's own thinking time can't be removed; this cuts SoCollab's own waiting. Measure it yourself with `npm run bench`. |
+| **Easier to use** | Launcher: rounds, permissions, models, what to do when out of quota and the URL to test are now under "**Advanced settings**". When folded, one line shows what's set, and you can start without opening it. A sticky **start bar** at the bottom lists what's still missing (no goal yet, which AI isn't signed in) and takes you there with one click; Check-up and Save as template are smaller buttons with tooltips. Dashboard: a new "**what's happening now**" line, e.g. "Codex is building (round 2 of 3). Nothing needed from you"; when you're needed it says so with a "Go there" button. |
+
+| Measured (same machine, a fake AI writing 60 lines a second for 10 s) | Before | After |
+|---|---|---|
+| Average delay from AI output to screen | about 0.51 s | about 0.03 s |
+| 95% of lines within | about 0.96 s | about 0.06 s |
+| Slowest | about 1.07 s | about 0.09 s |
+| SoCollab's own stalls (event loop p99) | about 6 ms | about 6 ms |
+
+## v0.10 features
 
 | Feature | In plain words |
 |---|---|
