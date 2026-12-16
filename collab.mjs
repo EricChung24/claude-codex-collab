@@ -37,7 +37,11 @@ const HELP = `
   --workspace, -w <資料夾>   兩位 AI 一起工作的資料夾（預設 .\\workspace，不存在會自動建立）
   --rounds, -r <數字>        最多「實作→審查」幾輪（預設 3）
   --swap                     角色互換：Codex 規劃/審查，Claude 實作
-  --allow-shell              允許 Claude 實作時執行指令（預設不允許，只能改檔案）
+  --perm <full|workspace|edits>  兩位 AI 的權限（預設 full 全開：不會停下來問，可以改檔案、跑指令）
+                             workspace：可以改檔案、跑指令，但 Codex 只能改工作資料夾、Claude 保留它自己的檢查
+                             edits：只能改檔案，不能跑指令（最保守）
+                             不管哪一種，受保護的檔案、一次刪很多檔案、緊急停止都還是有效
+  --allow-shell              （舊選項）等於 --perm workspace
   --claude-model <名稱>      指定 Claude 模型（例如 opus、sonnet）
   --codex-model <名稱>       指定 Codex 模型（node collab.mjs models 看有哪些）
   --claude-sub-model <名稱>  Claude 的子代理用哪個模型（預設：比主代理低一階）
@@ -93,6 +97,7 @@ try {
       rounds: { type: "string", short: "r" },
       swap: { type: "boolean", default: false },
       "allow-shell": { type: "boolean", default: false },
+      perm: { type: "string" },
       "claude-model": { type: "string" },
       "codex-model": { type: "string" },
       "claude-sub-model": { type: "string" },
@@ -227,8 +232,13 @@ const opts = {
   claudeModel: v["claude-model"],
   codexModel: v["codex-model"],
   allowShell: v["allow-shell"],
+  perm: v.perm ?? (v["allow-shell"] ? "workspace" : "full"),
   timeoutMs: timeoutMin * 60_000,
 };
+if (!["full", "workspace", "edits"].includes(opts.perm)) {
+  console.error(`--perm 只能是 full、workspace 或 edits（你給的是 ${opts.perm}）`);
+  process.exit(2);
+}
 for (const k of ["claude-model", "codex-model", "claude-sub-model", "codex-sub-model"]) {
   if (v[k] && !MODEL_RE.test(v[k])) {
     console.error(`模型名稱看起來不對：${v[k]}（--${k}）`);
@@ -289,6 +299,9 @@ if (v["check-url"]) {
 }
 let lastSite = null; // 最近一次檢查結果，給審查看
 
+if (!v.mock && opts.perm === "full") {
+  console.log(c("\x1b[33m", "⚡ 權限全開：兩位 AI 不會停下來問，可以改檔案、跑指令。受保護的檔案、一次刪很多檔案、緊急停止仍然有效。要保守一點：--perm workspace 或 --perm edits"));
+}
 if (!v.mock) {
   const m = (x) => x || "預設";
   console.log(c(DIM, `模型：Claude ${m(modelInfo.Claude.lead)}（子代理 ${m(modelInfo.Claude.sub)}）、Codex ${m(modelInfo.Codex.lead)}（子代理 ${m(modelInfo.Codex.sub)}）`));
@@ -315,15 +328,27 @@ const journal = new Journal(collabDir);
 const DEFAULT_RULES = `# 協作規則（兩位 AI 上工前都要讀）
 
 你可以照自己的需要修改這個檔案。改了以後，兩位 AI 下次上場前會重新讀一次。
+這份是內建的協作流程：先講清楚要做什麼，小步前進，每一步都驗證，交接寫清楚。
 
-1. 只在工作資料夾裡工作，不讀也不改工作資料夾外面的檔案。
-2. 不要修改或刪除 .collab/ 裡的任何檔案（交接簿、收據、這份規則）。
-3. 刪除檔案、大量覆蓋檔案前，先在回覆裡說明原因；能用修改就不要整個重寫。
-4. 不要安裝全域套件、不要改系統設定、不要碰其他程式的設定檔。
-5. 不要上傳、推送（git push）、寄信或呼叫任何外部服務，除非目標明確要求。
-6. 不要把密碼、API key、個人資料寫進檔案或回覆。
-7. 不確定的事寫在回覆裡交給對方或使用者決定，不要自己猜著做危險的事。
-8. 只做目標要求的事，不要順手做目標以外的大改動。
+## 工作流程
+1. 先看再動：動手前先讀相關檔案、交接簿（.collab/LOG.md）、專案指示（.collab/PROJECT.md）和任務清單，弄清楚現況。
+2. 先定驗收標準：規劃時把「怎樣算做完」寫成可以檢查的條列（能打開、能跑、測試通過、畫面看得到什麼）。
+3. 拆成小任務：每個任務小到一輪做得完；一次只做清單上最前面、還沒完成的那幾項。
+4. 小步修改：能改一小段就不要整個重寫；每次改動都要說得出原因。
+5. 能寫測試就先寫測試：修 bug 先寫一個能重現問題的測試，再修到它通過。
+6. 自己先驗證再交棒：跑得動的就實際跑一次（或說明怎麼跑），不要沒驗證就說「完成」。
+7. 審查要對照驗收標準逐條檢查，親自打開檔案看；問題要具體（哪個檔案、哪一行、怎麼改）。
+8. 交接要寫清楚：改了哪些檔案、怎麼確認、還剩什麼、有什麼風險，讓下一棒不用猜。
+9. 卡住就說：資訊不夠或要做危險的事，寫在回覆裡問使用者，不要自己猜著做。
+
+## 安全界線
+10. 只在工作資料夾裡工作，不讀也不改工作資料夾外面的檔案。
+11. 不要修改或刪除 .collab/ 裡的檔案（交接簿、收據、規則、任務清單），那是給人和程式看的紀錄。
+12. 刪除檔案、大量覆蓋檔案前，先在回覆裡說明原因。
+13. 不要安裝全域套件、不要改系統設定、不要碰其他程式的設定檔。
+14. 不要上傳、推送（git push）、寄信或呼叫外部服務；測試網站時只看不動（不送出表單、不登入），除非目標明確要求。
+15. 不要把密碼、API key、個人資料寫進檔案或回覆。
+16. 只做目標要求的事，不要順手做目標以外的大改動；想到好點子寫在回覆裡建議就好。
 `;
 if (!existsSync(rulesFile)) writeFileSync(rulesFile, DEFAULT_RULES, "utf8");
 const rulesText = readFileSync(rulesFile, "utf8");
@@ -471,7 +496,7 @@ let approvalDecision = null; // 儀表板按下的決定
 const LIVE = new Set(["running", "paused", "needs_approval", "needs_switch"]);
 const isPaused = () => pauseWanted || existsSync(pauseFile);
 const publicState = () => ({
-  runId, goal, status, lead: lead?.name ?? leadName, coder: coder?.name ?? coderName, quotaAsk, benched, autoSwitch: v["auto-switch"], maxRounds, mock: v.mock, accounts: accountNames, models: modelInfo,
+  runId, goal, status, lead: lead?.name ?? leadName, coder: coder?.name ?? coderName, quotaAsk, benched, autoSwitch: v["auto-switch"], maxRounds, mock: v.mock, accounts: accountNames, models: modelInfo, perm: opts.perm, checkUrl: v["check-url"] ?? null,
   round: [...dashTurns].reverse().find((t) => t.round)?.round ?? 0,
   acks: { Claude: Boolean(acks.Claude), Codex: Boolean(acks.Codex) },
   pauseRequested: status === "running" && isPaused(),
@@ -517,14 +542,15 @@ function setPause(on) {
   pauseWanted = Boolean(on);
   if (!on && existsSync(pauseFile)) rmSync(pauseFile, { force: true });
   journal.write({ type: on ? "pause_requested" : "resume_requested", runId });
-  console.log(c("\x1b[35m", on ? "⏸ 收到暫停：這一棒做完就先停下來" : "▶ 收到繼續"));
+  if (on) currentTurn?.abort(); // 冷卻：馬上讓正在做事的 AI 放下手邊的工作
+  console.log(c("\x1b[35m", on ? "🧊 收到暫停（冷卻）：兩位 AI 先放下手邊的工作" : "▶ 收到繼續"));
   return { ok: true, paused: isPaused() };
 }
 async function waitIfPaused() {
   if (!isPaused() || stopper.signal.aborted) return;
   status = "paused";
   journal.write({ type: "paused", runId });
-  console.log(c("\x1b[35m" + BOLD, "\n⏸ 已暫停。可以趁現在看看資料夾、在儀表板插話；按「繼續」或刪掉 .collab\\PAUSE 就接著做。"));
+  console.log(c("\x1b[35m" + BOLD, "\n🧊 冷卻中（已暫停）。兩位 AI 在休息；可以趁現在看看資料夾、在儀表板插話。按「繼續」或刪掉 .collab\\PAUSE 就接著做。"));
   while (isPaused() && !stopper.signal.aborted) await new Promise((r) => setTimeout(r, 400));
   if (stopper.signal.aborted) return; // 暫停中按了緊急停止
   status = "running";
@@ -571,7 +597,10 @@ process.on("SIGINT", () => {
   if (sigints > 1) process.exit(130);
   requestStop("Ctrl+C");
 });
+let currentTurn = null; // 正在跑的那一棒的 AbortController（暫停時用它中斷）
+let pendingResume = null; // 被暫停打斷的那一棒，繼續時要接著做
 function pollControlFiles() {
+  if (currentTurn && existsSync(pauseFile)) currentTurn.abort();
   if (existsSync(stopFile)) {
     rmSync(stopFile, { force: true });
     requestStop("STOP 檔");
@@ -725,6 +754,11 @@ async function runTurn(agent, role, prompt, round) {
     prompt += `\n\n使用者在進行中補充了以下指示（請優先照做；如果和規則衝突，以規則為準並在回覆裡說明）：\n<<<補充\n${got.map((x, i) => `${i + 1}. ${x.text}`).join("\n")}\n補充>>>`;
   }
 
+  if (pendingResume && pendingResume.role === role) {
+    prompt += `\n\n注意：這一棒剛才做到一半，使用者按了暫停（冷卻），現在繼續。\n當時已經做的事（最後幾行輸出）：\n<<<進度\n${pendingResume.partial || "（沒有輸出）"}\n進度>>>\n當時資料夾的改動：${pendingResume.changes}\n請先看資料夾現況，從中斷的地方接著做，不要重做已經完成的部分。`;
+    pendingResume = null;
+  }
+
   // 工單收據：這一棒實際交給 AI 的完整內容（儀表板可以點開看）
   let promptFile;
   try { promptFile = journal.saveTurnText(runId, n, agent.name, `${role}-prompt`, prompt); } catch {}
@@ -745,11 +779,17 @@ async function runTurn(agent, role, prompt, round) {
   appendFileSync(logFile, `\n--- ${runId} 第 ${n} 棒（${ROLE_LABEL[role]}） ---\n`);
   if (got.length) say(`（收到你的插話 ${got.length} 則，已加進這一棒的工單）`, "dim");
 
+  // 這一棒自己的中斷開關：緊急停止會觸發它；暫停（冷卻）也會，但只停這一棒
+  const turnCtl = new AbortController();
+  const relay = () => turnCtl.abort();
+  stopper.signal.addEventListener("abort", relay, { once: true });
+  currentTurn = turnCtl;
+  if (isPaused()) turnCtl.abort();
   let res;
   try {
     res = v.mock
-      ? await runMock({ role, prompt, cwd: workspace, say, logFile, roundNo: round, signal: stopper.signal })
-      : await agent.run({ role, prompt, cwd: workspace, opts, say, logFile, signal: stopper.signal });
+      ? await runMock({ role, prompt, cwd: workspace, say, logFile, roundNo: round, signal: turnCtl.signal })
+      : await agent.run({ role, prompt, cwd: workspace, opts, say, logFile, signal: turnCtl.signal });
   } catch (err) {
     res = { ok: false, exitCode: null, text: "", error: `程式錯誤：${err?.message ?? err}` };
   }
@@ -762,7 +802,7 @@ async function runTurn(agent, role, prompt, round) {
     Object.assign(modelInfo[agent.name], { lead: "", fellBack: `${bad} 不能用，已改回預設` });
     journal.write({ type: "model_fallback", runId, n, agent: agent.name, from: bad });
     try {
-      res = await agent.run({ role, prompt, cwd: workspace, opts, say, logFile, signal: stopper.signal });
+      res = await agent.run({ role, prompt, cwd: workspace, opts, say, logFile, signal: turnCtl.signal });
     } catch (err) {
       res = { ok: false, exitCode: null, text: "", error: `程式錯誤：${err?.message ?? err}` };
     }
@@ -772,8 +812,12 @@ async function runTurn(agent, role, prompt, round) {
   if (mq && mq[1] === agent.name && n >= Number(mq[2]) && !mockQuotaCleared.has(agent.name) && res.ok) {
     res = { ok: false, exitCode: 1, text: "", error: "You've hit your usage limit · resets 3:00 PM（模擬）" };
   }
-  const outOfQuota = !res.ok && !res.stopped && !stopper.signal.aborted && looksOutOfQuota(`${res.error ?? ""}\n${res.text ?? ""}`);
+  const outOfQuota = !res.ok && !res.stopped && !res.cooled && !stopper.signal.aborted && looksOutOfQuota(`${res.error ?? ""}\n${res.text ?? ""}`);
   dt.model = v.mock ? "" : opts[modelKey] || "";
+  currentTurn = null;
+  stopper.signal.removeEventListener("abort", relay);
+  const cooled = turnCtl.signal.aborted && !stopper.signal.aborted;
+  if (cooled) res = { ...res, ok: false, stopped: false, cooled: true, error: "使用者按了暫停（冷卻），這一棒先放下" };
   if (stopper.signal.aborted) res = { ...res, ok: false, stopped: true, error: "已緊急停止" };
 
   const secs = Math.round((Date.now() - dt.startedAt) / 1000);
@@ -786,13 +830,13 @@ async function runTurn(agent, role, prompt, round) {
   const approved = role === "review" && res.ok && lastLineIs(res.text, "APPROVED");
   journal.write({
     type: "turn_end", runId, n, agent: agent.name, role, round,
-    ok: res.ok, stopped: Boolean(res.stopped), exitCode: res.exitCode ?? null, secs, changes, textFile,
+    ok: res.ok, stopped: Boolean(res.stopped), cooled: res.cooled || undefined, exitCode: res.exitCode ?? null, secs, changes, textFile,
     error: res.ok ? undefined : res.error, approved, rulesHash: role === "ack" ? rulesHash : undefined,
     diffFile: diffStats ? diffFile : undefined, diffStats: diffStats ?? undefined, protectedHits: hits.length ? hits : undefined,
     promptFile,
   });
   Object.assign(dt, {
-    status: res.ok ? "ok" : res.stopped ? "stopped" : outOfQuota ? "quota" : "failed",
+    status: res.ok ? "ok" : res.stopped ? "stopped" : res.cooled ? "cooled" : outOfQuota ? "quota" : "failed",
     secs, exitCode: res.exitCode ?? null, changes, text: res.text, error: res.ok ? undefined : res.error, approved,
     diffFile: diffStats ? diffFile : undefined, diffStats: diffStats ?? undefined, protectedHits: hits.length ? hits : undefined,
   });
@@ -807,7 +851,7 @@ async function runTurn(agent, role, prompt, round) {
 
   if (hits.length) {
     const req = { type: "approval_needed", runId, n, agent: agent.name, files: hits, snapshotFile };
-    if (res.stopped || !res.ok) {
+    if ((res.stopped || !res.ok) && !res.cooled) {
       // 這一棒本來就要停了：先記下來，下次 --resume 會先問你
       journal.write(req);
       console.log(c("\x1b[33m" + BOLD, `⚠ 這一棒動到受保護的檔案：${hits.map((h) => h.path).join("、")}。下次 --resume 會先問你要不要還原。`));
@@ -816,6 +860,14 @@ async function runTurn(agent, role, prompt, round) {
     }
   }
 
+  if (res.cooled) {
+    const tail = dt.lines.slice(-25).map((l) => l.text).join("\n");
+    pendingResume = { n, agent: agent.name, role, partial: clip(tail, 2500), changes: describeChanges(changes) };
+    if (!isPaused()) pauseWanted = true; // 保險：一定要等使用者按繼續
+    await waitIfPaused();
+    if (stopper.signal.aborted) await finish("stopped", `■ 已緊急停止（${stopReason || "手動"}），停在冷卻的時候。之後可以用 --resume 接著做。`);
+    return { text: "", approved: false, retry: true, dt };
+  }
   if (res.stopped) await finish("stopped", `■ 已緊急停止（${stopReason || "手動"}）。做到一半的改動留在資料夾裡，之後可以用 --resume 接著做。`);
   if (!res.ok && outOfQuota && (await quotaGate(agent, role, n, res))) return { text: "", approved: false, retry: true };
   if (!res.ok) {
