@@ -24,6 +24,8 @@ import { buildSnapshot, startDashboard, staticSnapshotHtml } from "./lib/dashboa
 import { fileDiff } from "./lib/diff.mjs";
 import { Journal, describeChanges, diffSnapshots, snapshot } from "./lib/journal.mjs";
 import { DEFAULT_PROTECT, findProtected, parseProtect } from "./lib/protect.mjs";
+import { CLARIFY_ROUNDS, chatPrompt, clarifyPrompt, milestonePrompt, mergeTasks, mockPm, parseChat, parseClarify, parseTasks, stripFenced, taskBlock } from "./lib/pm.mjs";
+import { BUILTIN_SECRET_FILES, SECRET_FILE_EXCEPTIONS, SECRET_RULES, redact, scanChangedFiles } from "./lib/secrets.mjs";
 
 const HELP = `
 用法：
@@ -108,6 +110,8 @@ try {
       resume: { type: "boolean", default: false },
       "auto-switch": { type: "boolean", default: false },
       "check-url": { type: "string" },
+      spec: { type: "boolean", default: false },
+      "auto-close": { type: "boolean", default: false },
       port: { type: "string", default: "7788" },
       "no-dashboard": { type: "boolean", default: false },
       "no-open": { type: "boolean", default: false },
@@ -349,7 +353,8 @@ const DEFAULT_RULES = `# 協作規則（兩位 AI 上工前都要讀）
 14. 不要上傳、推送（git push）、寄信或呼叫外部服務；測試網站時只看不動（不送出表單、不登入），除非目標明確要求。
 15. 不要把密碼、API key、個人資料寫進檔案或回覆。
 16. 只做目標要求的事，不要順手做目標以外的大改動；想到好點子寫在回覆裡建議就好。
-`;
+
+${SECRET_RULES}`;
 if (!existsSync(rulesFile)) writeFileSync(rulesFile, DEFAULT_RULES, "utf8");
 const rulesText = readFileSync(rulesFile, "utf8");
 const rulesHash = createHash("sha1").update(rulesText).digest("hex").slice(0, 12);
@@ -360,6 +365,20 @@ const approveFile = path.join(collabDir, "APPROVE");
 const revertFile = path.join(collabDir, "REVERT");
 if (!existsSync(protectFile)) writeFileSync(protectFile, DEFAULT_PROTECT, "utf8");
 const protectRules = parseProtect(readFileSync(protectFile, "utf8"));
+// 金鑰類檔案一律受保護（不管 PROTECT.txt 怎麼寫）；.env.example 這類範例檔例外，但內容一樣會掃
+const secretFileRules = parseProtect(BUILTIN_SECRET_FILES.join("\n"));
+const projectFile = path.join(collabDir, "PROJECT.md"); // 專案指示：每一棒都會看
+const importFile = path.join(collabDir, "IMPORTED.md"); // 匯入的規格、流程圖
+const specFile = path.join(workspace, "SPEC.md"); // 規格書：之後每次都照它做
+const handoffFile = path.join(collabDir, "HANDOFF.md");
+const closeFile = path.join(collabDir, "CLOSE");
+const readIf = (f, n = 20000) => {
+  try {
+    return existsSync(f) ? readFileSync(f, "utf8").slice(0, n) : "";
+  } catch {
+    return "";
+  }
+};
 for (const f of [approveFile, revertFile]) if (existsSync(f)) rmSync(f, { force: true });
 
 // 上次留下的 STOP 檔先清掉，不然一開始就會停
@@ -383,6 +402,16 @@ const dashTurns = []; // 給儀表板看的每一棒
 const notes = []; // 使用者插話：{ id, text, to, at, deliveredTo }
 const ops = []; // 操作紀錄：AI 每用一次工具、改一個檔案就一行 { n, agent, at, kind, text }
 let pendingApproval = null; // 上次停在「等你批准」還沒決定的
+let tasks = []; // 任務清單：{ text, done }（規格書、規劃、審查裡的「- [ ]」）
+const pmChat = []; // PM 對話：{ id, from: "user"|"pm"|"system", text, at, relays?, urgent?, kind? }
+let pmName = null; // 誰在當 PM（預設是規劃/審查那位；沒額度會自動換）
+let specConfirmed = false; // 規格書模式：使用者按過「照規格書開發」
+let reopenRequest = ""; // 結案後又用 --resume 加了新需求
+let milestoneInfo = null; // 階段成果：{ busy, text, final, at }
+let pmBusy = false; // PM 正在想
+let specState = null; // 規格書模式的畫面資料：{ round, busy, questions, draft, say, error, qa }
+let specAction = null; // 儀表板按的：{ action, answers?, markdown? }
+let milestoneAction = null; // 儀表板按的：{ action: "close"|"continue", text? }
 
 if (v.resume) {
   const last = journal.lastRun();
@@ -392,12 +421,16 @@ if (v.resume) {
   }
   const { start, events } = last;
   const end = events.findLast((e) => e.type === "run_end");
-  if (end?.status === "approved") {
-    console.log(c("\x1b[32m", `上次的任務已經驗收通過了（${end.at}），不需要接著做。`));
-    process.exit(0);
+  if (end?.status === "approved" || end?.status === "closed") {
+    if (!goal || goal === start.goal) {
+      console.log(c("\x1b[32m", `上次的任務已經${end.status === "closed" ? "結案" : "驗收通過"}了（${end.at}）。`));
+      console.log(`想接著加功能：node collab.mjs --resume -w "${workspace}" "新的需求"`);
+      process.exit(0);
+    }
+    reopenRequest = goal; // 重新打開：照新需求再做幾輪
   }
   runId = start.runId;
-  if (goal && goal !== start.goal) console.log(c(DIM, "（--resume 會沿用上次的目標，這次輸入的目標先不用）"));
+  if (goal && goal !== start.goal && !reopenRequest) console.log(c(DIM, "（--resume 會沿用上次的目標，這次輸入的目標先不用）"));
   goal = start.goal;
   leadName = start.lead;
   coderName = start.coder;
@@ -438,6 +471,12 @@ if (v.resume) {
     }
   }
   if (ops.length > 2000) ops.splice(0, ops.length - 2000);
+  for (const e of events) {
+    if (e.type === "tasks") tasks = e.tasks;
+    if (e.type === "pm_msg") pmChat.push(e.msg);
+    if (e.type === "pm_switch") pmName = e.to;
+    if (e.type === "spec_confirmed" || e.type === "spec_skipped") specConfirmed = true;
+  }
   // 插話：送出過、但還沒交給任何一棒的，這次接著送
   for (const e of events) {
     if (e.type === "note") notes.push({ id: e.id, text: e.text, to: e.to, at: e.at, deliveredTo: null, auto: e.source === "受保護檔案" || undefined });
@@ -465,7 +504,7 @@ if (v.resume) {
     }
   }
   if (end) console.log(c(DIM, `上次結束原因：${end.status}`));
-  journal.write({ type: "run_resume", runId, maxRounds, accounts: accountNames });
+  journal.write({ type: "run_resume", runId, maxRounds, accounts: accountNames, reopen: reopenRequest || undefined });
   appendFileSync(logMd, `\n**（${new Date().toLocaleString("zh-TW", { hour12: false })} 接著上次繼續）**\n`, "utf8");
 } else {
   runId = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14) + "-" + randomBytes(2).toString("hex");
@@ -493,7 +532,7 @@ let pauseWanted = false; // 儀表板按了暫停
 let summary = null; // 結束時的總結
 let approval = null; // 正在等你批准的內容
 let approvalDecision = null; // 儀表板按下的決定
-const LIVE = new Set(["running", "paused", "needs_approval", "needs_switch"]);
+const LIVE = new Set(["running", "paused", "needs_approval", "needs_switch", "clarifying", "milestone"]);
 const isPaused = () => pauseWanted || existsSync(pauseFile);
 const publicState = () => ({
   runId, goal, status, lead: lead?.name ?? leadName, coder: coder?.name ?? coderName, quotaAsk, benched, autoSwitch: v["auto-switch"], maxRounds, mock: v.mock, accounts: accountNames, models: modelInfo, perm: opts.perm, checkUrl: v["check-url"] ?? null,
@@ -506,6 +545,11 @@ const publicState = () => ({
   history,
   approval,
   ops: ops.slice(-500),
+  tasks,
+  pm: { name: pmName ?? lead?.name ?? leadName, busy: pmBusy, chat: pmChat.slice(-80) },
+  spec: specState,
+  milestone: milestoneInfo,
+  hasSpec: existsSync(specFile),
 });
 
 // ─────────────────────────────────────────────────────────
@@ -598,6 +642,7 @@ process.on("SIGINT", () => {
   requestStop("Ctrl+C");
 });
 let currentTurn = null; // 正在跑的那一棒的 AbortController（暫停時用它中斷）
+let redirectWanted = false; // PM 轉來很急的新方向：中斷這一棒、馬上重來（不用等你按繼續）
 let pendingResume = null; // 被暫停打斷的那一棒，繼續時要接著做
 function pollControlFiles() {
   if (currentTurn && existsSync(pauseFile)) currentTurn.abort();
@@ -624,7 +669,7 @@ const stopWatcher = setInterval(pollControlFiles, 700);
 let dash = null;
 if (!v["no-dashboard"]) {
   const port = Number.parseInt(v.port, 10) || 7788;
-  const handlers = { getState: publicState, onStop: requestStop, onPause: setPause, onNote: (text, to) => addNote(text, to), getDiff, getPrompt, getReport: reportHtml, onApproval: decideApproval, onSwitch: decideSwitch, onSwitchBack: requestSwitchBack, getShot };
+  const handlers = { getState: publicState, onStop: requestStop, onPause: setPause, onNote: (text, to) => addNote(text, to), getDiff, getPrompt, getReport: reportHtml, onApproval: decideApproval, onSwitch: decideSwitch, onSwitchBack: requestSwitchBack, getShot, onPm: askPm, onSpec: specInput, onMilestone: milestoneInput };
   dash = await startDashboard({ port, lan: v.lan, ...handlers });
   if (dash.error) dash = await startDashboard({ port: 0, lan: v.lan, ...handlers });
   if (dash.error) {
@@ -676,8 +721,21 @@ const common = (me, other, roleText) => `${me === other ? `你是 ${me.name}。�
 你已經確認過 .collab/RULES.md 的規則，這一輪一樣要遵守：
 <<<規則
 ${clip(rulesText, 3000)}
-規則>>>
+規則>>>${rulesText.includes("金鑰與密碼（內建）") ? "" : `\n${SECRET_RULES}`}${extraContext()}
 請用繁體中文回覆。`;
+
+/** 每一棒都會帶上的：專案指示、規格書、匯入的資料、任務清單（每次重讀，使用者中途改了也會生效） */
+function extraContext() {
+  const proj = readIf(projectFile, 6000).trim();
+  const spec = readIf(specFile, 12000).trim();
+  const imp = readIf(importFile, 8000).trim();
+  let out = "";
+  if (proj) out += `\n\n專案指示（使用者寫的，每一棒都要照做；檔案在 .collab/PROJECT.md）：\n<<<專案指示\n${proj}\n專案指示>>>`;
+  if (spec) out += `\n\n規格書（SPEC.md，照它開發，驗收也照它）：\n<<<規格書\n${spec}\n規格書>>>`;
+  if (imp) out += `\n\n使用者匯入的規格或流程圖（.collab/IMPORTED.md；Mermaid 流程圖請照圖上的流程做）：\n<<<匯入\n${imp}\n匯入>>>`;
+  if (tasks.length) out += `\n\n任務清單（${tasks.filter((t) => t.done).length}/${tasks.length} 完成）：\n${taskBlock(tasks)}`;
+  return out;
+}
 
 function ackPrompt(me, other) {
   return `你是 ${me.name}，等一下會和另一位 AI（${other.name}）合作。
@@ -695,8 +753,9 @@ function planPrompt() {
 
 這一輪請你：
 1. 先看看資料夾裡現在有什麼。
-2. 寫出實作計畫：步驟、要建立或修改的檔案、驗收標準（怎樣算做完）。
+2. 寫出實作計畫：步驟、要建立或修改的檔案、驗收標準（怎樣算做完）。${existsSync(specFile) ? "計畫要照規格書（SPEC.md）。" : ""}
 3. 這一輪不要自己改任何檔案。
+4. 附上任務清單，每項一行、用「- [ ] 任務」的格式，每項小到一輪做得完（已經有清單就沿用並補齊）。
 最後用一段「給 ${coder.name} 的指示：」開頭的文字，清楚交代對方要做什麼。`;
 }
 
@@ -710,7 +769,7 @@ ${clip(lastFromLead)}
 
 請照上面的指示在工作資料夾裡動手完成（建立或修改檔案）。不要做目標以外的事。
 如果資料夾裡已經有做到一半的東西，先看清楚再接著做，不要整個重來。
-做完後簡短回報：改了哪些檔案、怎麼確認它能用、還有什麼沒做到。`;
+${tasks.some((t) => !t.done) ? `這一輪優先處理任務清單裡還沒完成的：\n${tasks.filter((t) => !t.done).slice(0, 8).map((t) => `- ${t.text}`).join("\n")}\n` : ""}做完後簡短回報：改了哪些檔案、怎麼確認它能用、還有什麼沒做到。`;
 }
 
 function reviewPrompt(lastFromCoder, round) {
@@ -723,6 +782,7 @@ ${clip(lastFromCoder)}
 
 ${lastSite ? `\n實作完之後，用真的瀏覽器打開網站檢查的結果（自動產生的，請一起考慮；JavaScript 錯誤和載入失敗通常要修）：\n<<<瀏覽器\n${siteSummary(lastSite)}\n瀏覽器>>>\n` : ""}
 請親自打開相關檔案檢查，對照目標和你先前定的驗收標準。這一輪不要自己改任何檔案。
+附上更新後的任務清單（「- [x]」做完的、「- [ ]」還沒做的），放在 APPROVED 之前。
 - 如果全部都符合：簡短說明理由，並在回覆的「最後一行」只寫 APPROVED 這個字。
 - 如果還有問題：列出具體要修正的項目給 ${coder.name}，不要寫 APPROVED。`;
 }
@@ -754,6 +814,10 @@ async function runTurn(agent, role, prompt, round) {
     prompt += `\n\n使用者在進行中補充了以下指示（請優先照做；如果和規則衝突，以規則為準並在回覆裡說明）：\n<<<補充\n${got.map((x, i) => `${i + 1}. ${x.text}`).join("\n")}\n補充>>>`;
   }
 
+  if (pendingResume && pendingResume.role === role && pendingResume.redirected) {
+    prompt += `\n\n注意：這一棒剛才做到一半，使用者透過 PM 改了方向，所以先中斷重來。新的指示在上面的「補充」裡，請照新指示做。\n當時已經做的事（最後幾行輸出）：\n<<<進度\n${pendingResume.partial || "（沒有輸出）"}\n進度>>>\n當時資料夾的改動：${pendingResume.changes}\n已經做好、而且新指示沒有要改的部分就留著，不要重做。`;
+    pendingResume = null;
+  }
   if (pendingResume && pendingResume.role === role) {
     prompt += `\n\n注意：這一棒剛才做到一半，使用者按了暫停（冷卻），現在繼續。\n當時已經做的事（最後幾行輸出）：\n<<<進度\n${pendingResume.partial || "（沒有輸出）"}\n進度>>>\n當時資料夾的改動：${pendingResume.changes}\n請先看資料夾現況，從中斷的地方接著做，不要重做已經完成的部分。`;
     pendingResume = null;
@@ -761,13 +825,13 @@ async function runTurn(agent, role, prompt, round) {
 
   // 工單收據：這一棒實際交給 AI 的完整內容（儀表板可以點開看）
   let promptFile;
-  try { promptFile = journal.saveTurnText(runId, n, agent.name, `${role}-prompt`, prompt); } catch {}
+  try { promptFile = journal.saveTurnText(runId, n, agent.name, `${role}-prompt`, redact(prompt)); } catch {}
   const dt = { n, agent: agent.name, role, round, status: "running", lines: [], startedAt: Date.now(), notes: got.map((x) => x.text), promptFile };
   dashTurns.push(dt);
 
   const tag = c(agent.color + BOLD, `[${agent.name}·${ROLE_LABEL[role]}]`);
   const say = (text, style) => {
-    for (const line of String(text).split(/\r?\n/)) {
+    for (const line of redact(String(text)).split(/\r?\n/)) {
       if (!line.trim()) continue;
       console.log(`${tag} ${style === "dim" ? c(DIM, line) : line}`);
       dt.lines.push({ text: line, dim: style === "dim" });
@@ -817,7 +881,11 @@ async function runTurn(agent, role, prompt, round) {
   currentTurn = null;
   stopper.signal.removeEventListener("abort", relay);
   const cooled = turnCtl.signal.aborted && !stopper.signal.aborted;
-  if (cooled) res = { ...res, ok: false, stopped: false, cooled: true, error: "使用者按了暫停（冷卻），這一棒先放下" };
+  const redirected = cooled && redirectWanted && !isPaused();
+  redirectWanted = false;
+  if (cooled) res = { ...res, ok: false, stopped: false, cooled: true, redirected, error: redirected ? "使用者透過 PM 改了方向，這一棒先中斷重來" : "使用者按了暫停（冷卻），這一棒先放下" };
+  if (res.text) res.text = redact(res.text);
+  if (res.error) res.error = redact(res.error);
   if (stopper.signal.aborted) res = { ...res, ok: false, stopped: true, error: "已緊急停止" };
 
   const secs = Math.round((Date.now() - dt.startedAt) / 1000);
@@ -826,6 +894,9 @@ async function runTurn(agent, role, prompt, round) {
   const diffFile = `${runId}-${String(n).padStart(3, "0")}.json`;
   const diffStats = saveDiffs(diffFile, before, after, changes);
   const hits = findProtected(changes, protectRules);
+  const addHit = (h) => { if (!hits.some((x) => x.path === h.path)) hits.push(h); };
+  for (const h of findProtected(changes, secretFileRules, Infinity)) if (!SECRET_FILE_EXCEPTIONS.test(h.path)) addHit({ ...h, why: `金鑰類檔案（${h.why.replace("符合保護規則 ", "")}）` });
+  for (const h of scanChangedFiles(workspace, changes)) addHit(h);
   const textFile = journal.saveTurnText(runId, n, agent.name, role, res.text || "");
   const approved = role === "review" && res.ok && lastLineIs(res.text, "APPROVED");
   journal.write({
@@ -836,7 +907,7 @@ async function runTurn(agent, role, prompt, round) {
     promptFile,
   });
   Object.assign(dt, {
-    status: res.ok ? "ok" : res.stopped ? "stopped" : res.cooled ? "cooled" : outOfQuota ? "quota" : "failed",
+    status: res.ok ? "ok" : res.stopped ? "stopped" : res.redirected ? "redirected" : res.cooled ? "cooled" : outOfQuota ? "quota" : "failed",
     secs, exitCode: res.exitCode ?? null, changes, text: res.text, error: res.ok ? undefined : res.error, approved,
     diffFile: diffStats ? diffFile : undefined, diffStats: diffStats ?? undefined, protectedHits: hits.length ? hits : undefined,
   });
@@ -860,6 +931,12 @@ async function runTurn(agent, role, prompt, round) {
     }
   }
 
+  if (res.redirected) {
+    const tail = dt.lines.slice(-25).map((l) => l.text).join("\n");
+    pendingResume = { n, agent: agent.name, role, partial: clip(tail, 2500), changes: describeChanges(changes), redirected: true };
+    console.log(c("\x1b[35m", "↪ PM 轉來新方向：這一棒中斷，馬上照新指示重來"));
+    return { text: "", approved: false, retry: true, dt };
+  }
   if (res.cooled) {
     const tail = dt.lines.slice(-25).map((l) => l.text).join("\n");
     pendingResume = { n, agent: agent.name, role, partial: clip(tail, 2500), changes: describeChanges(changes) };
@@ -875,7 +952,16 @@ async function runTurn(agent, role, prompt, round) {
     console.error(c(DIM, `詳細紀錄：${logFile}`));
     await finish("failed", "✖ 這一棒失敗了。修好問題（例如登入）後，可以用 --resume 從這一棒重新開始。");
   }
+  if (role === "plan" || role === "review") updateTasks(res.text, `${agent.name}${ROLE_LABEL[role]}`);
   return { text: res.text, approved, dt };
+}
+
+/** 從規劃/審查/規格書裡拿出任務清單，併進目前的清單 */
+function updateTasks(text, from) {
+  const found = parseTasks(text);
+  if (!found.length) return;
+  tasks = mergeTasks(tasks, found);
+  journal.write({ type: "tasks", runId, from, tasks });
 }
 
 /** 截圖檔（只認 .collab/shots 裡的） */
@@ -927,7 +1013,7 @@ function saveDiffs(name, before, after, changes) {
       }
       const a = st === "added" ? "" : journal.readBlob(before[f]);
       const b = st === "deleted" ? "" : journal.readBlob(after[f]);
-      files.push(fileDiff(f, a, b, st));
+      files.push(fileDiff(f, redact(a), redact(b), st));
     }
     journal.saveDiff(name, { files });
     const stats = {};
@@ -1026,6 +1112,7 @@ function applySwitchBack() {
   if (origRoles.coder === name) coder = AGENTS[name];
   delete benched[name];
   mockQuotaCleared.add(name);
+  if (origRoles.lead === name && pmName && pmName !== name) switchPm(name, `${name} 換回來了`);
   journal.write({ type: "quota_switch_back", runId, agent: name, lead: lead.name, coder: coder.name });
   console.log(c("\x1b[32m", `↩ 換回 ${name}：規劃/審查 ${lead.name}、實作 ${coder.name}`));
   appendFileSync(logMd, `\n> 換回 ${name}：規劃/審查 ${lead.name}、實作 ${coder.name}\n`, "utf8");
@@ -1071,6 +1158,7 @@ async function quotaGate(agent, role, n, res) {
     if (lead === agent) lead = other;
     if (coder === agent) coder = other;
     note(`${agent.name} 沒額度，改由 ${other.name} 接手：規劃/審查 ${lead.name}、實作 ${coder.name}`);
+    if ((pmName ?? origRoles.lead) === agent.name) switchPm(other.name, `${agent.name} 沒額度了`);
   } else if (decision.startsWith("account:")) {
     const name = decision.slice("account:".length);
     const key = agent.name.toLowerCase();
@@ -1193,7 +1281,7 @@ async function finish(finalStatus, message) {
   journal.write({ type: "run_end", runId, status: finalStatus, summary });
   history = buildHistory();
   banner("結果");
-  const color = finalStatus === "approved" ? "\x1b[32m" : finalStatus === "not_approved" ? "\x1b[33m" : "\x1b[31m";
+  const color = finalStatus === "approved" || finalStatus === "closed" ? "\x1b[32m" : finalStatus === "not_approved" ? "\x1b[33m" : "\x1b[31m";
   console.log(c(color, message));
   console.log("");
   console.log(`總共 ${summary.turns} 棒、${summary.rounds} 輪，AI 實際工作 ${fmtSecs(summary.totalSecs)}`);
@@ -1208,8 +1296,288 @@ async function finish(finalStatus, message) {
     await new Promise((r) => setTimeout(r, Number(process.env.COLLAB_DASH_LINGER_MS ?? 2500)));
     dash.server.close();
   }
-  process.exit(finalStatus === "approved" ? 0 : finalStatus === "not_approved" ? 3 : finalStatus === "stopped" ? 130 : 1);
+  process.exit(finalStatus === "approved" || finalStatus === "closed" ? 0 : finalStatus === "not_approved" ? 3 : finalStatus === "stopped" ? 130 : 1);
 }
+
+
+// ─────────────────────────────────────────────────────────
+// PM：隨時對話、規格書、階段成果（只讀不改，透過插話把指示交給正在做事的 AI）
+// ─────────────────────────────────────────────────────────
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+function pmPush(from, text, extra = {}) {
+  const msg = { id: randomBytes(4).toString("hex"), from, text: redact(String(text)), at: new Date().toISOString(), ...extra };
+  pmChat.push(msg);
+  if (pmChat.length > 300) pmChat.splice(0, pmChat.length - 300);
+  journal.write({ type: "pm_msg", runId, msg });
+  return msg;
+}
+function switchPm(to, why) {
+  if (pmName === to) return;
+  const from = pmName ?? origRoles.lead;
+  pmName = to;
+  journal.write({ type: "pm_switch", runId, from, to, why });
+  pmPush("system", `🔄 ${why}，PM 改由 ${to} 擔任。`);
+  console.log(c("\x1b[35m", `🔄 ${why}，PM 改由 ${to} 擔任`));
+}
+
+/** 叫 PM 想一次（只讀）。沒額度就自動換另一位 AI 當 PM，再試一次 */
+async function pmRun(prompt, mockText) {
+  for (let tries = 0; tries < 3; tries++) {
+    if (stopper.signal.aborted) return { ok: false, error: "已緊急停止" };
+    const name = pmName ?? origRoles.lead;
+    const agent = AGENTS[name];
+    let res;
+    if (v.mock) {
+      await sleep(Number(process.env.COLLAB_MOCK_PM_DELAY) || 400);
+      const mq = String(process.env.COLLAB_MOCK_PM_QUOTA ?? "");
+      res = mq === name && !mockQuotaCleared.has(`pm:${name}`) ? { ok: false, error: "You've hit your usage limit（模擬）" } : { ok: true, text: mockText };
+      if (!res.ok) mockQuotaCleared.add(`pm:${name}`);
+    } else {
+      const ctl = new AbortController();
+      const relay = () => ctl.abort();
+      stopper.signal.addEventListener("abort", relay, { once: true });
+      try {
+        res = await agent.run({ role: "pm", prompt, cwd: workspace, opts, say: () => {}, logFile: path.join(collabDir, "pm.log"), signal: ctl.signal });
+      } catch (err) {
+        res = { ok: false, error: String(err?.message ?? err) };
+      }
+      stopper.signal.removeEventListener("abort", relay);
+    }
+    if (res.ok) return { ...res, text: redact(res.text) };
+    if (looksOutOfQuota(`${res.error ?? ""}\n${res.text ?? ""}`)) {
+      const other = otherOf(agent).name;
+      if (other === name) return res;
+      switchPm(other, `${name} 沒額度了`);
+      continue;
+    }
+    return res;
+  }
+  return { ok: false, error: "兩位 AI 都沒有額度" };
+}
+
+/** 最近發生的事（給 PM 看） */
+function recentForPm() {
+  const parts = [];
+  for (const t of dashTurns.slice(-6)) {
+    const body = t.status === "running" ? t.lines.slice(-12).map((l) => l.text).join("\n") : String(t.text ?? "").slice(-1500);
+    parts.push(`第 ${t.n} 棒 ${t.agent}（${ROLE_LABEL[t.role]}）${t.status === "running" ? "正在做" : t.status}${t.changes ? `；${describeChanges(t.changes)}` : ""}\n${body}`);
+  }
+  const pending = notes.filter((x) => x.deliveredTo == null).map((x) => `- 等著交給${x.to === "next" ? "下一棒" : x.to}：${x.text.slice(0, 200)}`);
+  if (pending.length) parts.push(`還沒送出的指示：\n${pending.join("\n")}`);
+  if (lastSite) parts.push(`最近一次瀏覽器檢查：${siteSummary(lastSite).slice(0, 600)}`);
+  return parts.join("\n\n") || "（還沒開始）";
+}
+function phaseText() {
+  const cur = dashTurns.find((t) => t.status === "running");
+  if (status === "clarifying") return "正在寫規格書（問使用者問題）";
+  if (status === "milestone") return "做到一個段落，等使用者看成果、決定結案或繼續";
+  if (cur) return `第 ${cur.n} 棒：${cur.agent} 正在${ROLE_LABEL[cur.role]}（第 ${cur.round || 0} 輪，最多 ${maxRounds} 輪）`;
+  return status === "paused" ? "冷卻中（暫停）" : "準備下一棒";
+}
+
+const pmQueue = [];
+/** 儀表板 PM 對話框送來的話 */
+function askPm(text) {
+  text = String(text ?? "").replace(/\r\n/g, "\n").trim();
+  if (!text) return { ok: false, error: "內容是空的" };
+  if (text.length > NOTE_MAX) return { ok: false, error: `太長了（最多 ${NOTE_MAX} 字）` };
+  if (!LIVE.has(status)) return { ok: false, error: "任務已經結束了" };
+  const msg = pmPush("user", text);
+  pmQueue.push(msg);
+  if (!pmBusy) drainPm();
+  return { ok: true, id: msg.id };
+}
+async function drainPm() {
+  while (pmQueue.length) {
+    const msg = pmQueue.shift();
+    pmBusy = true;
+    const name = pmName ?? origRoles.lead;
+    const prompt = chatPrompt({
+      agentName: name, goal, spec: readIf(specFile, 4000), status, phase: phaseText(), tasks, recent: recentForPm(),
+      chat: pmChat.slice(0, -1), question: msg.text, lead: lead.name, coder: coder.name, workers: "",
+    });
+    const res = await pmRun(prompt, mockPm("chat", { goal, question: msg.text, tasks }));
+    pmBusy = false;
+    if (!res.ok) {
+      pmPush("system", `PM 這次沒回答成功：${String(res.error ?? "").split("\n")[0].slice(0, 200)}`);
+      continue;
+    }
+    const r = parseChat(res.text);
+    const relays = [];
+    for (const x of r.relay) {
+      const out = addNote(x.text, x.to, "PM");
+      if (out.ok) relays.push(x);
+    }
+    if (r.tasksAdd.length) {
+      tasks = mergeTasks(tasks, r.tasksAdd.map((t) => ({ text: t, done: false })));
+      journal.write({ type: "tasks", runId, from: "PM", tasks });
+    }
+    const urgent = r.urgent && relays.length > 0 && Boolean(currentTurn);
+    pmPush("pm", r.say, { by: pmName ?? origRoles.lead, relays: relays.length ? relays : undefined, urgent: urgent || undefined });
+    console.log(c("\x1b[36m", `💬 PM：${r.say.split("\n")[0].slice(0, 100)}${relays.length ? `（轉給 ${relays.map((x) => (x.to === "next" ? "下一棒" : x.to)).join("、")}）` : ""}`));
+    if (urgent && status === "running") {
+      redirectWanted = true;
+      currentTurn?.abort();
+    }
+  }
+}
+
+// ── 規格書模式 ──
+function specInput(body) {
+  if (status !== "clarifying" || !specState) return { ok: false, error: "現在不是規格書模式" };
+  const action = String(body?.action ?? "");
+  if (!["answer", "start", "skip", "retry", "save"].includes(action)) return { ok: false, error: "不認得的動作" };
+  if (specState.busy && action !== "skip" && action !== "save") return { ok: false, error: "PM 還在整理，等一下" };
+  const markdown = typeof body.markdown === "string" ? body.markdown.slice(0, 30000) : undefined;
+  if (action === "save") {
+    if (markdown != null) specState.draft = markdown;
+    return { ok: true };
+  }
+  if (action === "start" && !(markdown ?? specState.draft ?? "").trim()) return { ok: false, error: "規格書還是空的" };
+  specAction = { action, answers: body.answers && typeof body.answers === "object" ? body.answers : {}, markdown };
+  return { ok: true };
+}
+function answerText(q, a) {
+  const picks = (Array.isArray(a?.pick) ? a.pick : []).filter((i) => Number.isInteger(i) && q.options[i]).map((i) => q.options[i]);
+  const other = String(a?.other ?? "").trim().slice(0, 500);
+  return [...picks, other].filter(Boolean).join("、");
+}
+async function specInterview() {
+  if (!dash) {
+    console.log(c("\x1b[33m", "規格書模式要在儀表板上回答問題；這次沒有儀表板，先跳過。"));
+    return;
+  }
+  status = "clarifying";
+  const qa = [];
+  specState = { round: 0, busy: false, questions: [], draft: readIf(specFile, 30000), say: "", error: "", qa, maxRounds: CLARIFY_ROUNDS };
+  banner("📝 規格書：PM 先問清楚再開工");
+  console.log(c(BOLD, "到儀表板回答 PM 的問題；滿意了按「照規格書開發」，不想寫按「跳過」。"));
+  const extra = [readIf(projectFile, 6000), readIf(importFile, 8000)].filter((x) => x.trim()).join("\n\n");
+  let ask = true;
+  for (;;) {
+    if (ask) {
+      specState.busy = true;
+      specState.error = "";
+      const final = specState.round >= CLARIFY_ROUNDS - 1;
+      const prompt = clarifyPrompt({ agentName: pmName ?? origRoles.lead, goal, qa, round: specState.round, extra, draft: specState.draft });
+      const res = await pmRun(prompt, mockPm("clarify", { goal, round: specState.round }));
+      specState.busy = false;
+      if (stopper.signal.aborted) await finish("stopped", "■ 已緊急停止（在寫規格書的時候）。");
+      if (!res.ok) {
+        specState.error = `PM 沒回答成功：${String(res.error ?? "").split("\n")[0].slice(0, 200)}`;
+      } else {
+        const r = parseClarify(res.text);
+        specState.questions = final ? [] : r.questions;
+        if (r.spec) specState.draft = r.spec.markdown;
+        specState.say = r.say;
+        specState.done = !specState.questions.length;
+        if (!r.spec && !r.questions.length) specState.error = "PM 這次的回覆看不懂，可以按「再問一次」";
+      }
+      ask = false;
+    }
+    specAction = null;
+    while (!specAction) {
+      pollControlFiles();
+      if (stopper.signal.aborted) await finish("stopped", "■ 已緊急停止（在寫規格書的時候）。");
+      await sleep(300);
+    }
+    const a = specAction;
+    if (a.action === "skip") {
+      journal.write({ type: "spec_skipped", runId });
+      console.log(c(DIM, "（跳過規格書，直接開工）"));
+      break;
+    }
+    if (a.action === "start") {
+      const md = (a.markdown ?? specState.draft).trim() + "\n";
+      writeFileSync(specFile, md, "utf8");
+      journal.write({ type: "spec_confirmed", runId, file: "SPEC.md", chars: md.length });
+      updateTasks(md, "規格書");
+      appendFileSync(logMd, `\n## 📝 規格書（使用者確認）\n\n已存成 SPEC.md，之後照它開發和驗收。\n`, "utf8");
+      console.log(c("\x1b[32m", "✔ 規格書確認了，存成 SPEC.md，照它開發"));
+      pmPush("pm", "規格書確認好了，存在工作資料夾的 SPEC.md。接下來大家照它開發，驗收也照它來。", { by: pmName ?? origRoles.lead });
+      break;
+    }
+    if (a.action === "answer") {
+      if (a.markdown != null) specState.draft = a.markdown;
+      for (const q of specState.questions) qa.push({ cat: q.cat, q: q.q, a: answerText(q, a.answers[q.id]) || (q.def != null ? `${q.options[q.def]}（預設）` : "") });
+      specState.round++;
+    }
+    ask = true; // answer 或 retry：再問一次
+  }
+  specState = null;
+  specConfirmed = true;
+  status = "running";
+}
+
+// ── 階段成果、結案 ──
+function milestoneInput(body) {
+  if (status !== "milestone" || !milestoneInfo || milestoneInfo.busy) return { ok: false, error: "現在不是看成果的時候" };
+  const action = String(body?.action ?? "");
+  if (action === "close") milestoneAction = { action };
+  else if (action === "continue") {
+    const text = String(body.text ?? "").trim().slice(0, NOTE_MAX);
+    if (!text) return { ok: false, error: "寫一下接下來要做什麼" };
+    milestoneAction = { action, text };
+  } else return { ok: false, error: "不認得的動作" };
+  return { ok: true };
+}
+function workForPm() {
+  return doneWork.slice(-8).map((d) => `【${d.agent}${ROLE_LABEL[d.role]}${d.round ? `（第 ${d.round} 輪）` : ""}】\n${String(d.text ?? "").slice(0, 1500)}`).join("\n\n");
+}
+/** 做到一個段落：PM 白話說明成果，等你按「結案」或交代下一步 */
+async function milestone(final, message) {
+  status = "milestone";
+  milestoneInfo = { busy: true, text: "", final, message, at: new Date().toISOString() };
+  banner(final ? "🎉 階段成果" : "△ 階段成果（還沒全部通過）");
+  console.log(c(final ? "\x1b[32m" : "\x1b[33m", message));
+  const sum = buildSummary();
+  const res = await pmRun(
+    milestonePrompt({ agentName: pmName ?? origRoles.lead, goal, spec: readIf(specFile, 4000), tasks, work: workForPm(), changes: describeChanges(sum.changes), site: lastSite ? siteSummary(lastSite).slice(0, 500) : "", final }),
+    mockPm("milestone", { goal }),
+  );
+  const text = res.ok ? stripFenced(res.text) : `## 做了什麼\n${message}\n\n資料夾的變化：${describeChanges(sum.changes)}\n\n（PM 這次沒寫成說明：${String(res.error ?? "").split("\n")[0].slice(0, 120)}）`;
+  milestoneInfo = { ...milestoneInfo, busy: false, text };
+  journal.write({ type: "milestone", runId, final, text });
+  pmPush("pm", text, { by: pmName ?? origRoles.lead, kind: "milestone" });
+  appendFileSync(logMd, `\n## 📣 階段成果（PM 說明）\n\n${text}\n`, "utf8");
+  console.log("\n" + text + "\n");
+  if (!dash || v["auto-close"]) return { action: "close" };
+  console.log(c(BOLD, "儀表板按「結案」，或寫下接下來要做什麼再按「繼續做」。（也可以在 .collab 建立 CLOSE 檔結案）"));
+  milestoneAction = null;
+  if (existsSync(closeFile)) rmSync(closeFile, { force: true });
+  while (!milestoneAction) {
+    pollControlFiles();
+    if (stopper.signal.aborted) return { action: "close", stopped: true };
+    if (existsSync(closeFile)) {
+      rmSync(closeFile, { force: true });
+      milestoneAction = { action: "close" };
+    } else await sleep(300);
+  }
+  const a = milestoneAction;
+  milestoneAction = null;
+  if (a.action === "continue") {
+    milestoneInfo = null;
+    status = "running";
+    journal.write({ type: "milestone_continue", runId, text: a.text });
+    pmPush("user", a.text);
+    tasks = mergeTasks(tasks, [{ text: a.text.split("\n")[0].slice(0, 120), done: false }]);
+    pmPush("pm", "收到，我把這個新需求交給大家接著做。", { by: pmName ?? origRoles.lead, relays: [{ to: "next", text: a.text }] });
+  }
+  return a;
+}
+/** 結案：寫交接文件、存報告、收掉子代理，然後結束 */
+async function closeProject(final, message) {
+  const sum = buildSummary();
+  const doc = `# 交接文件：${goal}\n\n_結案時間：${new Date().toLocaleString("zh-TW", { hour12: false })}　·　${final ? "驗收通過" : "還有沒通過的項目"}_\n\n${milestoneInfo?.text ?? ""}\n\n## 數字\n- 總共 ${sum.turns} 棒、${sum.rounds} 輪，AI 實際工作 ${fmtSecs(sum.totalSecs)}\n- 資料夾變化：${describeChanges(sum.changes)}\n${tasks.length ? `\n## 任務清單（${tasks.filter((t) => t.done).length}/${tasks.length}）\n${taskBlock(tasks)}\n` : ""}${existsSync(specFile) ? "\n規格書：工作資料夾的 SPEC.md\n" : ""}\n之後想加功能：node collab.mjs --resume -w "${workspace}" "新的需求"\n`;
+  try {
+    writeFileSync(handoffFile, redact(doc), "utf8");
+  } catch {}
+  releaseWorkers();
+  journal.write({ type: "closed", runId, handoff: ".collab/HANDOFF.md" });
+  console.log(c(DIM, `交接文件：${handoffFile}`));
+  await finish("closed", `${final ? "✔" : "△"} 已結案。${message}`);
+}
+function releaseWorkers() {}
 
 // ─────────────────────────────────────────────────────────
 // 主流程：讀規則 → 規劃 → (實作 → 審查) × N
@@ -1219,6 +1587,8 @@ if (pendingApproval) {
   const { at, ...req } = pendingApproval;
   await approvalGate({ ...req, at }, null);
 }
+if (v.spec && !specConfirmed && !doneWork.length) await specInterview();
+else if (existsSync(specFile) && !tasks.length) updateTasks(readFileSync(specFile, "utf8"), "規格書");
 for (const which of ["lead", "coder"]) {
   for (;;) {
     const agent = which === "lead" ? lead : coder;
@@ -1296,8 +1666,28 @@ for (const d of doneWork) {
   if (d.role === "code") fromCoder = d.text;
   else fromLead = d.text;
 }
-if (doneWork.at(-1)?.approved) await finish("approved", `✔ ${lead.name} 已經驗收通過了。成果在：${workspace}`);
 let step = doneWork.length; // 下一棒在順序裡的位置（0 = 規劃）
+/** 做到一個段落：PM 說明 → 結案，或照新需求再做幾輪 */
+async function atMilestone(final, message, round) {
+  const m = await milestone(final, message);
+  if (m.action === "close") {
+    if (m.stopped) await finish("stopped", `■ 已緊急停止（${stopReason || "手動"}）。`);
+    await closeProject(final, message);
+  }
+  fromLead = `使用者看過階段成果後，要你接著做：\n${m.text}\n\n（之前的審查意見，參考用）\n${clip(fromLead, 2000)}`;
+  maxRounds = Math.max(maxRounds, round + 2);
+  step = round * 2 + 1; // 下一棒：實作
+}
+if (reopenRequest) {
+  const round = Math.ceil(step / 2);
+  pmPush("user", reopenRequest);
+  fromLead = `這個專案之前已經結案，使用者重新打開，要加做：\n${reopenRequest}`;
+  tasks = mergeTasks(tasks, [{ text: reopenRequest.slice(0, 120), done: false }]);
+  maxRounds = Math.max(maxRounds, round + 2);
+  step = round * 2 + 1;
+} else if (doneWork.at(-1)?.approved) {
+  await atMilestone(true, `✔ ${lead.name} 已經驗收通過了。成果在：${workspace}`, Math.ceil(step / 2));
+}
 
 if (step === 0) {
   fromLead = (await turn("lead", "plan", () => planPrompt(), 0)).text;
@@ -1310,8 +1700,15 @@ while (Math.ceil(step / 2) <= maxRounds) {
   } else {
     const r = await turn("lead", "review", () => reviewPrompt(fromCoder, round), round);
     fromLead = r.text;
-    if (r.approved) await finish("approved", `✔ ${lead.name} 驗收通過（第 ${round} 輪）。成果在：${workspace}`);
+    if (r.approved) {
+      await atMilestone(true, `✔ ${lead.name} 驗收通過（第 ${round} 輪）。成果在：${workspace}`, round);
+      continue;
+    }
   }
   step++;
+  if (Math.ceil(step / 2) > maxRounds) {
+    if (!dash || v["auto-close"]) break;
+    await atMilestone(false, `△ 跑完 ${maxRounds} 輪還沒通過。最後的審查意見在交接簿裡。`, maxRounds);
+  }
 }
 await finish("not_approved", `△ 跑完 ${maxRounds} 輪還沒通過。最後的審查意見在 ${logMd}。可以用 --resume -r ${maxRounds + 2} 多給幾輪接著做。`);
