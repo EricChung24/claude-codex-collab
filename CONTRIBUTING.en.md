@@ -68,6 +68,15 @@ Every requirement in SoCollab has a fixed case ID that both AIs and people use t
 - The spec, the task list, the sub-agent split, review comments, the PM's explanations and the PDF traceability table all use the same ID.
 - When writing an Issue, PR or commit message about a requirement, include its ID too, for example `A03: switch to a blue theme`.
 
+## English translation
+
+The English interface comes from the phrase table in `lib/i18n-en.mjs`, one line per phrase: `中文 => English`.
+
+- A line starting with `=` only replaces an exact whole-string match (good for short words, such as `=完成 => Done`).
+- Other lines are replaced wherever they appear inside a string, longest first.
+- Patterns with numbers or times (such as 「第 3 棒」 or 「2 分 5 秒」) live in `PAT` in `lib/i18n.mjs`.
+- If you see Chinese left on an English screen, add that phrase to the table. Content the AIs write themselves (plans, review notes) doesn't need the table; the AIs write it in the chosen language.
+
 ## Code style
 
 - **No dependencies.** Build what you need with Node's built-in modules (this is why SoCollab works right after unzipping).

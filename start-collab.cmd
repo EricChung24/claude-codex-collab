@@ -1,5 +1,5 @@
 @echo off
-rem Claude x Codex: double-click to open the launcher page
+rem SoCollab: double-click to open the launcher page
 chcp 65001 >nul
 cd /d "%~dp0"
 where node >nul 2>nul
