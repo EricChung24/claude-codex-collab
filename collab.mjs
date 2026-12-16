@@ -26,6 +26,7 @@ const HELP = `
   node collab.mjs "你的目標" [選項]
   node collab.mjs --resume -w <資料夾>        中斷後接著做
   node collab.mjs doctor                      健檢：檢查 Node、兩個 CLI、登入狀態、連接埠
+  node collab.mjs account                     看有哪些帳號、各自登入了誰（換帳號請看下面）
 
 選項：
   --workspace, -w <資料夾>   兩位 AI 一起工作的資料夾（預設 .\\workspace，不存在會自動建立）
@@ -35,6 +36,8 @@ const HELP = `
   --claude-model <名稱>      指定 Claude 模型（例如 opus、sonnet）
   --codex-model <名稱>       指定 Codex 模型
   --timeout <分鐘>           每一棒最多等幾分鐘（預設 20）
+  --claude-account <名字>    這次用哪個 Claude 帳號（預設：account use 選的那個）
+  --codex-account <名字>     這次用哪個 Codex 帳號
   --resume                   讀收據，看上次停在哪，從最後完成的那一棒之後接著做
   --port <數字>              儀表板的連接埠（預設 7788）
   --no-dashboard             不開儀表板
@@ -50,6 +53,14 @@ const HELP = `
 
 受保護的檔案：AI 動到 .env、金鑰、secrets/ 等（清單在 .collab\PROTECT.txt），
          或一次刪超過 5 個檔案，會先停下來等你決定繼續、還原或停止。
+
+換帳號（每個帳號是一個獨立的登入，登入交給 claude / codex 自己，這個程式不碰密碼）：
+  node collab.mjs account add claude 工作       新增一個叫「工作」的 Claude 帳號
+  node collab.mjs account login claude 工作     登入它（會開瀏覽器）
+  node collab.mjs account use claude 工作       之後都用它（改回平常的登入：use claude default）
+  node collab.mjs account logout codex 個人     登出
+  node collab.mjs account remove codex 個人     刪掉這個帳號和它的登入
+  帳號種類寫 claude 或 codex；default 代表你平常直接打 claude / codex 時的那個登入。
 
 範例：
   node collab.mjs ui
@@ -73,6 +84,8 @@ try {
       "allow-shell": { type: "boolean", default: false },
       "claude-model": { type: "string" },
       "codex-model": { type: "string" },
+      "claude-account": { type: "string" },
+      "codex-account": { type: "string" },
       timeout: { type: "string", default: "20" },
       resume: { type: "boolean", default: false },
       port: { type: "string", default: "7788" },
@@ -89,6 +102,43 @@ try {
 }
 const { values: v, positionals } = parsed;
 
+// 換帳號：決定這次用哪個帳號（--claude-account / --codex-account 優先，否則用 account use 選的）
+const { Accounts, DEFAULT: DEFAULT_ACCOUNT, checkName } = await import("./lib/accounts.mjs");
+const accounts = new Accounts();
+function pickAccounts() {
+  const active = accounts.active();
+  const out = {};
+  for (const a of ["claude", "codex"]) {
+    const raw = v[`${a}-account`];
+    let name = active[a];
+    if (raw !== undefined) {
+      const chk = checkName(raw);
+      if (!chk.ok) {
+        console.error(`--${a}-account：${chk.error}`);
+        process.exit(2);
+      }
+      if (!accounts.exists(a, chk.name)) {
+        console.error(`沒有叫「${chk.name}」的 ${a} 帳號。先執行 node collab.mjs account add ${a} ${chk.name}，再 account login ${a} ${chk.name}`);
+        process.exit(2);
+      }
+      name = chk.name;
+    }
+    out[a] = { name, env: accounts.envPatch(a, name) };
+  }
+  return out;
+}
+
+// 帳號管理：node collab.mjs account ...
+if (positionals[0] === "account") {
+  const { runAccountCli } = await import("./lib/account-cli.mjs");
+  const colorOn = process.stdout.isTTY && !process.env.NO_COLOR;
+  process.exit(await runAccountCli(positionals.slice(1), {
+    accounts,
+    bins: { claude: process.env.COLLAB_CLAUDE_BIN || "claude", codex: process.env.COLLAB_CODEX_BIN || "codex" },
+    color: (code, text) => (colorOn ? `${code}${text}\x1b[0m` : text),
+  }));
+}
+
 // 健檢：node collab.mjs doctor
 if (positionals[0] === "doctor" && positionals.length === 1) {
   const { runDoctor } = await import("./lib/doctor.mjs");
@@ -98,6 +148,7 @@ if (positionals[0] === "doctor" && positionals.length === 1) {
     codexBin: process.env.COLLAB_CODEX_BIN || "codex",
     port: Number.parseInt(v.port, 10) || 7788,
     workspace: v.workspace,
+    accounts: pickAccounts(),
     color: (code, text) => (colorOn ? `${code}${text}\x1b[0m` : text),
   }));
 }
@@ -131,9 +182,12 @@ if (workspace === path.resolve(os.homedir()) || workspace === path.parse(workspa
   process.exit(2);
 }
 
+const runAccounts = pickAccounts();
 const opts = {
   claudeBin: process.env.COLLAB_CLAUDE_BIN || "claude",
   codexBin: process.env.COLLAB_CODEX_BIN || "codex",
+  claudeEnv: runAccounts.claude.env,
+  codexEnv: runAccounts.codex.env,
   claudeModel: v["claude-model"],
   codexModel: v["codex-model"],
   allowShell: v["allow-shell"],
@@ -148,6 +202,13 @@ const c = (code, s) => (useColor ? `${code}${s}\x1b[0m` : s);
 const DIM = "\x1b[2m";
 const BOLD = "\x1b[1m";
 const banner = (text) => console.log("\n" + c(BOLD, `━━ ${text} ${"━".repeat(Math.max(4, 50 - text.length))}`));
+
+// 這次用的帳號（儀表板和收據會記下名字；default = 平常的登入）
+const accountNames = { Claude: runAccounts.claude.name, Codex: runAccounts.codex.name };
+if (!v.mock && (accountNames.Claude !== DEFAULT_ACCOUNT || accountNames.Codex !== DEFAULT_ACCOUNT)) {
+  const show = (n) => (n === DEFAULT_ACCOUNT ? "平常的登入" : n);
+  console.log(c(DIM, `帳號：Claude 用「${show(accountNames.Claude)}」、Codex 用「${show(accountNames.Codex)}」`));
+}
 
 const AGENTS = {
   Claude: { name: "Claude", color: "\x1b[38;5;208m", run: runClaude, logName: "claude.log" },
@@ -289,14 +350,14 @@ if (v.resume) {
     }
   }
   if (end) console.log(c(DIM, `上次結束原因：${end.status}`));
-  journal.write({ type: "run_resume", runId, maxRounds });
+  journal.write({ type: "run_resume", runId, maxRounds, accounts: accountNames });
   appendFileSync(logMd, `\n**（${new Date().toLocaleString("zh-TW", { hour12: false })} 接著上次繼續）**\n`, "utf8");
 } else {
   runId = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14) + "-" + randomBytes(2).toString("hex");
   leadName = v.swap ? "Codex" : "Claude";
   coderName = v.swap ? "Claude" : "Codex";
   maxRounds = Math.max(1, Number.parseInt(v.rounds ?? "3", 10) || 3);
-  journal.write({ type: "run_start", runId, goal, lead: leadName, coder: coderName, maxRounds, mock: v.mock, rulesHash });
+  journal.write({ type: "run_start", runId, goal, lead: leadName, coder: coderName, maxRounds, mock: v.mock, rulesHash, accounts: accountNames });
   const stamp = new Date().toLocaleString("zh-TW", { hour12: false });
   if (!existsSync(logMd)) writeFileSync(logMd, `# 協作交接簿\n`, "utf8");
   appendFileSync(logMd, `\n---\n\n# 新任務（${stamp}）\n\n**目標：** ${goal}\n\n規劃/審查：${leadName}　實作：${coderName}\n`, "utf8");
@@ -315,7 +376,7 @@ let approvalDecision = null; // 儀表板按下的決定
 const LIVE = new Set(["running", "paused", "needs_approval"]);
 const isPaused = () => pauseWanted || existsSync(pauseFile);
 const publicState = () => ({
-  runId, goal, status, lead: leadName, coder: coderName, maxRounds, mock: v.mock,
+  runId, goal, status, lead: leadName, coder: coderName, maxRounds, mock: v.mock, accounts: accountNames,
   round: [...dashTurns].reverse().find((t) => t.round)?.round ?? 0,
   acks: { Claude: Boolean(acks.Claude), Codex: Boolean(acks.Codex) },
   pauseRequested: status === "running" && isPaused(),

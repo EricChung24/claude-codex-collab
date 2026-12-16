@@ -119,13 +119,41 @@ node collab.mjs ui
 
 瀏覽器會打開「啟動頁」：
 
-1. 點一個**範本**（單頁網頁、待辦清單、修 bug、補測試、寫 README、整理程式），或自己寫目標。
-2. 選工作資料夾、最多幾輪、誰規劃誰動手（可以角色互換）。不想花額度先勾「模擬模式」。
-3. 先按 **🩺 健檢**，全部 ✔ 再按 **▶ 開始**。頁面會自動跳到這次任務的儀表板。
+1. 「範本」下拉選單選一個（單頁網頁、待辦清單、修 bug、補測試、寫 README、整理程式），或自己寫目標。
+2. 「分工」「最多幾輪」「模式」「模型」都是下拉選單。不想花額度，「模式」選「模擬」。
+3. 「帳號」區塊選 Claude 和 Codex 各要用哪個帳號（見下面「換帳號」）。
+4. 先按 **健檢**，全部 ✔ 再按 **開始**。頁面會自動跳到這次任務的儀表板。
 
-如果那個資料夾有上次沒做完的任務，啟動頁會多一個「↻ 接著上次做」的按鈕。常用的目標可以按「☆ 存成範本」，存在 `templates.json`，用記事本也能改。
+如果那個資料夾有上次沒做完的任務，啟動頁會多一個「接著上次做」的按鈕。常用的目標可以按「存成範本」，存在 `templates.json`，用記事本也能改。
 
 啟動頁和儀表板一樣只開在 `127.0.0.1`，網址帶通行碼，同一時間只跑一個任務。那個黑色視窗要開著；按 Ctrl+C 就關掉（正在跑的任務也會緊急停止）。
+
+### 換帳號
+
+同一台電腦可以放好幾個 Claude 帳號和 Codex 帳號（例如「工作」和「個人」），要用哪個就切過去，不用每次登出再登入。
+
+**在啟動頁：** 「帳號」區塊的下拉選單選帳號，選了就會一直用它。選「＋ 新增帳號…」取個名字，按「登入」會開一個新視窗，照畫面在瀏覽器登入你要的那個帳號；登入好了，頁面上的燈會變綠。「平常的登入」就是你直接打 `claude`、`codex` 時用的那一個。
+
+**用指令：**
+
+```powershell
+node collab.mjs account                        # 看有哪些帳號、各自登入了誰
+node collab.mjs account add claude 工作         # 新增
+node collab.mjs account login claude 工作       # 登入（會開瀏覽器）
+node collab.mjs account use claude 工作         # 之後都用它（改回來：use claude default）
+node collab.mjs account logout codex 個人       # 登出
+node collab.mjs account remove codex 個人       # 刪掉這個帳號和它的登入
+node collab.mjs -w .\my-app --codex-account 個人 "目標"   # 只有這一次用別的帳號
+```
+
+怎麼做到的：每個帳號是一個獨立的資料夾（`C:\Users\你\.claude-codex-collab\accounts\claude\工作\`），跑的時候用 `CLAUDE_CONFIG_DIR`、`CODEX_HOME` 告訴 claude / codex 用哪個資料夾，這兩個是工具本身提供的設定。登入和登出都交給 claude / codex 自己，**這個程式不會看到、也不會存你的密碼或登入憑證**，只記帳號名字和「現在用哪個」。
+
+要知道的事：
+
+- 新帳號是全新的設定：你在平常的 Claude Code 裡設過的東西（設定檔、記憶、MCP 伺服器）不會跟過去。
+- 刪除帳號會連同它的登入一起刪掉，之後要用要重新登入。
+- 健檢（`doctor`）會檢查「現在選的那個帳號」有沒有登入。儀表板的兩張卡片上也會寫這次用哪個帳號。
+- 換帳號功能在 Linux 上用假的 claude / codex 測過；Windows 和 macOS 上「自動開登入視窗」還沒實機測過，開不起來時頁面會顯示一行指令，貼到 PowerShell 執行就好。
 
 ### 用指令
 
@@ -209,11 +237,18 @@ Remove-Item .\todo-app\.collab\PAUSE     # 繼續
 
 同一個工作資料夾跑過兩個以上的任務時，儀表板最下面會列出「這個資料夾跑過的任務」：開始時間、目標、結果、幾輪幾棒、AI 工作時間。
 
-### 儀表板的動態效果
+### 畫面和動態效果
 
-儀表板會動，讓你一眼看出現在輪到誰、做到哪：
+啟動頁和儀表板是深色的科技風格，兩邊各有一個會動的標誌（都是自己畫的，不是官方 logo）：
 
-- **接力球**：中間那顆球會滾到正在工作的那一邊，換人時跳一下，那張卡片頂端有一道光一直掃過去。
+- **Claude 這邊是暖色的「恆星核心」**：杏橘色發光球，外面兩圈刻度環在轉，一顆小衛星繞著跑。
+- **Codex 這邊是冷色的「離子晶格」**：藍紫色六角形，裡面是點陣和一條上下掃描的光。
+- **中間一道能量光束**：光點從交棒的一方流向正在工作的一方。誰在做事，誰的標誌就轉得快、變亮；在等的那位會變暗、慢下來。
+- 選項都改成下拉選單；數字和標題用 Windows 內建的 Bahnschrift 字體。
+
+儀表板還會：
+
+- **接力球**：光束上那顆球會滾到正在工作的那一邊，換人時跳一下，那張卡片頂端有一道光一直掃過去。
 - **計時器和音量條**：正在工作的那位，名字下面顯示已經做了幾秒，旁邊的小音量條在跳；太久沒新輸出，音量條會變慢變淡。
 - **輸出一行一行冒出來**：新的那幾行會閃一下，最後有個閃爍的游標，框框自己平順地捲到最底。
 - **新東西滑進來**：新的一棒、時間軸的小方塊、操作紀錄的新一行，都會滑進來或亮一下。
@@ -222,7 +257,7 @@ Remove-Item .\todo-app\.collab\PAUSE     # 繼續
 - **最上面一條細細的進度條**：做完幾棒、大概還剩多少。
 - 按鈕滑過會浮起來、按下去會縮一下、有水波紋。
 
-右上角的「✨ 動態」可以整個關掉。Windows 的「設定 → 協助工具 → 視覺效果 → 動畫效果」關掉時，預設也是關的。
+右上角的「動態」按鈕可以整個關掉（啟動頁也有）。Windows 的「設定 → 協助工具 → 視覺效果 → 動畫效果」關掉時，預設也是關的。
 
 ### 工單、報告、重播、通知
 
@@ -298,6 +333,8 @@ notepad .\todo-app\.collab\RULES.md
 | `--allow-shell` | 允許 Claude 實作時執行指令（預設關閉，只能改檔案） |
 | `--claude-model opus` | 指定 Claude 模型 |
 | `--codex-model 名稱` | 指定 Codex 模型 |
+| `--claude-account 工作` | 這次用哪個 Claude 帳號（預設：`account use` 選的那個） |
+| `--codex-account 個人` | 這次用哪個 Codex 帳號 |
 | `--timeout 30` | 每一棒最多等 30 分鐘（預設 20） |
 | `--port 7788` | 儀表板的連接埠（被占用時會自動換一個） |
 | `--no-open` | 不要自動打開瀏覽器 |
@@ -306,6 +343,7 @@ notepad .\todo-app\.collab\RULES.md
 | `--mock` | 模擬模式 |
 | `doctor` | 健檢，不跑任務：`node collab.mjs doctor`（加 `-w 資料夾` 會一起檢查那個資料夾） |
 | `ui` | 打開啟動頁：`node collab.mjs ui` |
+| `account` | 管理帳號：`node collab.mjs account`（見上面「換帳號」） |
 
 ### 用手機看（選用，有風險）
 
@@ -350,6 +388,9 @@ claude-codex-collab\
 ├─ lib\diff.mjs            逐行差異
 ├─ lib\protect.mjs         受保護的檔案規則
 ├─ lib\doctor.mjs          健檢（node collab.mjs doctor）
+├─ lib\accounts.mjs        換帳號：每個帳號一個資料夾，登入交給 claude / codex 自己
+├─ lib\account-cli.mjs     node collab.mjs account 指令
+├─ lib\theme.mjs           深色科技風格、兩個動態標誌、能量光束（啟動頁和儀表板共用）
 ├─ dashboard-preview.html  儀表板展示（打開就自動重播一次模擬執行）
 ├─ docs\index.html         同一個展示，給 GitHub Pages 用
 ├─ scripts\build-pages.mjs 重新產生 docs\index.html（跑一次模擬，拿它的報告）
@@ -396,6 +437,7 @@ codex exec --json --skip-git-repo-check --ephemeral --sandbox read-only|workspac
 - **一開始就顯示「已暫停」**：上次留下了 `.collab\PAUSE` 檔，刪掉就會開始。
 - **「看起來 Claude Code 還沒登入」**：執行 `claude`，照畫面登入後 `/exit`，再用 `--resume` 接著做。
 - **「看起來 Codex 還沒登入」**：執行 `codex login`，再用 `--resume` 接著做。
+- **用了別的帳號，卻說還沒登入**：每個帳號要各自登入一次：`node collab.mjs account login claude 帳號名字`。
 - **「找不到 claude / codex 指令」**：回到第 2 步安裝，裝完重開 PowerShell。
 - **儀表板打不開**：確認網址有帶 `?t=...` 通行碼；程式結束後儀表板也會跟著關掉。
 - **Codex 說沙盒（sandbox）有問題**：Codex 的 Windows 沙盒需要較新的 Windows 11。可以先加 `--swap` 讓 Codex 只做唯讀的規劃/審查，或改在 WSL 裡跑。
