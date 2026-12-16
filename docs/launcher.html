@@ -540,7 +540,7 @@ if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",
   .pod { position: relative; border: 1px solid var(--line); border-radius: 14px; padding: 10px 12px; background: rgba(5, 10, 22, .4); display: flex; flex-direction: column; gap: 8px; transition: border-color .25s, box-shadow .25s; }
   .pod.claude { border-top: 2px solid var(--claude); } .pod.codex { border-top: 2px solid var(--codex); } .pod.gemini { border-top: 2px solid var(--gemini); }
   .pod.on.claude { box-shadow: 0 0 22px -10px var(--claude); } .pod.on.codex { box-shadow: 0 0 22px -10px var(--codex); } .pod.on.gemini { box-shadow: 0 0 22px -10px var(--gemini); }
-  .roles { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .roles { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
   .sel.gemini select { border-color: color-mix(in srgb, var(--gemini) 45%, var(--line2)); }
   .pod[hidden] { display: none; }
   .pod-head { display: flex; align-items: center; gap: 8px; }
@@ -2287,6 +2287,10 @@ setInterval(refresh, 2500);
   }
   function visible(el) {
     if (el.closest("[hidden],#ovl-report")) return false;
+    // 收起來的 <details> 裡面的東西沒有畫出來（標題 summary 除外），不算
+    var d = el.closest("details:not([open])");
+    if (d && !el.closest("summary")) return false;
+    if (el.checkVisibility && !el.checkVisibility({ contentVisibilityAuto: true })) return false;
     var cs = getComputedStyle(el);
     if (cs.visibility === "hidden" || cs.display === "none" || Number(cs.opacity) < 0.05) return false;
     // 不接收點擊的東西（例如淡入淡出的小提示）問不到「最上面是誰」，略過，免得誤報
@@ -2351,6 +2355,14 @@ setInterval(refresh, 2500);
       var cs = getComputedStyle(el);
       if ((cs.overflow === "hidden" || cs.overflowX === "hidden" || cs.overflowY === "hidden") && cs.textOverflow !== "ellipsis" && !/BUTTON|INPUT|SELECT|TEXTAREA/.test(el.tagName)) {
         if (el.scrollWidth > el.clientWidth + 2 || el.scrollHeight > el.clientHeight + 3) clipped.set(el, true);
+      }
+      // 下拉選單：選到的那一項字比框還寬，會被切掉一截（例如「規劃審查：Clau」）
+      if (el.tagName === "SELECT" && el.selectedIndex >= 0) {
+        var txt = el.options[el.selectedIndex].text;
+        var cv = scan.cv || (scan.cv = document.createElement("canvas").getContext("2d"));
+        cv.font = cs.fontStyle + " " + cs.fontWeight + " " + cs.fontSize + " " + cs.fontFamily;
+        var room = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+        if (cv.measureText(txt).width > room + 1) clipped.set(el, true);
       }
     });
   }
