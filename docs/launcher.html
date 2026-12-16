@@ -2256,23 +2256,49 @@ setInterval(refresh, 2500);
     return s + (t ? " “" + t + "”" : "");
   }
   var covered = new Map(), clipped = new Map();
+  // 元素真正露出來的範圍：會被捲動框、overflow 切掉的部分不算
+  function shown(el, vw, vh) {
+    var r = el.getBoundingClientRect();
+    var a = { l: Math.max(0, r.left), t: Math.max(0, r.top), r: Math.min(vw, r.right), b: Math.min(vh, r.bottom) };
+    for (var p = el.parentElement; p && p !== document.body; p = p.parentElement) {
+      var cs = getComputedStyle(p);
+      if (cs.overflow !== "visible" || cs.overflowX !== "visible" || cs.overflowY !== "visible") {
+        var q = p.getBoundingClientRect();
+        a = { l: Math.max(a.l, q.left), t: Math.max(a.t, q.top), r: Math.min(a.r, q.right), b: Math.min(a.b, q.bottom) };
+      }
+      if (cs.position === "fixed") break;
+    }
+    return a.r - a.l > 2 && a.b - a.t > 2 ? a : null;
+  }
+  function fixedOf(el) {
+    for (var p = el; p && p !== document.body; p = p.parentElement) { var ps = getComputedStyle(p).position; if (ps === "fixed" || ps === "sticky") return p; }
+    return null;
+  }
   function scan() {
     var vh = innerHeight, vw = innerWidth;
+    var maxY = document.documentElement.scrollHeight - vh, sy = window.scrollY;
     document.querySelectorAll(SEL).forEach(function (el) {
       if (!own(el) || !visible(el)) return;
-      var r = el.getBoundingClientRect();
-      if (r.bottom < 0 || r.top > vh) return;
-      // 被蓋住：看元素裡的 5 個點
+      var r = shown(el, vw, vh);
+      if (!r) return;
+      var mine = fixedOf(el);
+      // 被蓋住：看露出來的範圍裡的 5 個點
       var pts = [[0.5, 0.5], [0.15, 0.3], [0.85, 0.3], [0.15, 0.75], [0.85, 0.75]];
       var hits = 0, by = null;
       for (var i = 0; i < pts.length; i++) {
-        var x = r.left + r.width * pts[i][0], y = r.top + r.height * pts[i][1];
-        if (x < 1 || y < 1 || x > vw - 1 || y > vh - 1) continue;
+        var x = r.l + (r.r - r.l) * pts[i][0], y = r.t + (r.b - r.t) * pts[i][1];
         var top = document.elementFromPoint(x, y);
         if (!top || related(el, top) || top.id === "ovl-report" || top.closest("#ovl-report")) continue;
         // 同一個可點的東西裡面（例如按鈕裡的小圖示）不算
         var ctl = el.closest("button,a,label,summary,.tbtn");
         if (ctl && ctl.contains(top)) continue;
+        // 固定在畫面上的條（例如下面的停止列）蓋到捲動中的內容：只要捲一下就看得到，不算；
+        // 捲到最底（或最上面）還蓋著，才算真的被擋住
+        var bar = fixedOf(top);
+        if (bar && bar !== mine && !mine) {
+          var stuck = (sy >= maxY - 2 && y > vh / 2) || (sy <= 2 && y < vh / 2);
+          if (!stuck) continue;
+        }
         hits++; by = top;
       }
       if (hits >= 2 && !covered.has(el)) covered.set(el, by);
@@ -2299,15 +2325,18 @@ setInterval(refresh, 2500);
   // 等畫面和重播跑一下再掃；從上到下捲一遍，每一段都看
   var wait = Number((/overlap=(\d+)/.exec(location.hash) || [])[1] || 4) * 1000;
   setTimeout(function () {
-    var H = document.documentElement.scrollHeight, step = Math.max(200, innerHeight * 0.8), y = 0;
+    var maxY = Math.max(0, document.documentElement.scrollHeight - innerHeight), step = Math.max(200, innerHeight * 0.8), ys = [];
+    for (var y = 0; y < maxY; y += step) ys.push(y);
+    ys.push(maxY);
+    var k = 0;
     (function next() {
-      window.scrollTo(0, y);
+      window.scrollTo({ top: ys[k], left: 0, behavior: "instant" });
       setTimeout(function () {
         scan();
-        y += step;
-        if (y < H) next();
-        else { window.scrollTo(0, 0); report(); }
-      }, 120);
+        k++;
+        if (k < ys.length) next();
+        else { window.scrollTo({ top: 0, left: 0, behavior: "instant" }); report(); }
+      }, 150);
     })();
   }, wait);
 })();
