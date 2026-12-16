@@ -40,7 +40,15 @@ At most 3 rounds of "build → review" (change it with `--rounds`). To swap role
 
 **A character's look follows the AI, not the role.** Whichever seat uses Claude shows an **orange little octopus**; whichever uses Codex shows a **little cloud**; whichever uses Gemini shows a **purple little star** (all are original characters drawn for this project). So you may see two octopuses or two clouds; the screen labels them No. 1 and No. 2. The left side is always "plan · review" and the right side is always "build". When one runs out of quota and the other AI takes over, that seat's character spins once and "poofs" into the other one.
 
-## What's new in this version (v0.11)
+## What's new in this version (v0.11.1)
+
+| Change | In plain words |
+|---|---|
+| **Sub-agents split off on screen** | When a main agent hands out work, its body pops off a smaller copy of itself, like a cell dividing, and the copy flies down to its slot. The layout slides open quickly to make room (no jump), with sound. When the sub-agent is done, the copy flies back into the main agent and the layout folds back. Where you are looking stays put during the animation; scroll or press a key and the page is yours again. |
+| **Close-out is a stamp now** | No more confetti. A stamp presses down and leaves a red "CLOSED / CASE CLOSED" mark with the date; the ink spreads a little, the screen gives a small shake and you hear a short thud. The mark stays in the top right, and the PDF report's cover carries the same stamp. All drawn by code, no images. |
+| **The bottom bar is no longer cut off** | In short windows (about 600–760 px tall) the stop bar gets thinner with smaller buttons so all of it fits. After a task ends, the grey "Ended" button that looked selected is gone; one line says "Task ended. Every AI is closed; no need to stop anything." |
+
+## What was added in v0.11
 
 | Change | In plain words |
 |---|---|
