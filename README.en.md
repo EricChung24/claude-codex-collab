@@ -40,7 +40,17 @@ At most 3 rounds of "build → review" (change it with `--rounds`). To swap role
 
 **A character's look follows the AI, not the role.** Whichever seat uses Claude shows an **orange little octopus**; whichever uses Codex shows a **little cloud**; whichever uses Gemini shows a **purple little star** (all are original characters drawn for this project). So you may see two octopuses or two clouds; the screen labels them No. 1 and No. 2. The left side is always "plan · review" and the right side is always "build". When one runs out of quota and the other AI takes over, that seat's character spins once and "poofs" into the other one.
 
-## What's new in this version (v0.11.1)
+## What's new in this version (v0.12)
+
+- **A calmer dashboard**: the main view keeps only who is working, how far along it is, whether you need to do anything, and the main buttons. PM chat, gauges, turns, log and report sit in tabs below, and a tab shows a small dot when something new arrives.
+- **"Tell the PM"**: a button beside the status line jumps straight to the PM chat so you can change direction.
+- **Rarely used switches moved into "⋯ More"**: motion, sound, volume and the HTML replay live there, so the top bar keeps only the main buttons.
+- **Better type**: Space Grotesk for English text, JetBrains Mono for numbers and code (fixed-width digits, so changing numbers don't wobble), Huninn kept for Chinese. All three are OFL fonts with their licenses bundled, and the PDF report uses the same set.
+- **A full visual pass**: a tighter palette, one set of radii and shadows, more space between sections, and a deeper, quieter starfield.
+- **Automatic alignment check**: add `#align` (or `#overlap-align=8`) to the URL to find blocks that are off by a few pixels.
+- Fix: the replay clock no longer shows a negative time at the start.
+
+## v0.11.1 fixes
 
 | Change | In plain words |
 |---|---|
@@ -636,6 +646,7 @@ socollab\
 ├─ lib\fontserve.mjs       Serves the Huninn font to the launcher and dashboard
 ├─ lib\brand.mjs           SoCollab logo and tab icon
 ├─ fonts\Huninn-Regular.ttf  jf open Huninn (SIL OFL 1.1); fonts\OFL.txt is its license
+├─ fonts\SpaceGrotesk-*.ttf, JetBrainsMono-*.ttf  fonts for English text and numbers (SIL OFL 1.1); licenses in fonts\OFL-*.txt
 ├─ assets\                 SoCollab logo (brand assets, not covered by the MIT license)
 ├─ dashboard-preview.html  Dashboard demo (replays a demo run as soon as it opens)
 ├─ docs\index.html         The same demo, for GitHub Pages (docs\report.pdf is a sample PDF report)
@@ -739,4 +750,5 @@ Everyone is welcome to help build SoCollab! Bug reports, ideas, doc fixes and co
 - Code: [MIT License](LICENSE), Copyright (c) 2026 EricChung24. Use, modify and sell it freely, as long as you keep the copyright and license notice.
 - **The SoCollab name and logo** (the image files in `assets/`) are the project owner's brand and **are not covered by the MIT license**. If you publish your own version of a fork, please use your own name and logo.
 - The font used in the interface and PDF, **jf open Huninn (粉圓)**: Copyright 2025 The Huninn Project Authors (https://github.com/justfont/Huninn), licensed under the [SIL Open Font License 1.1](fonts/OFL.txt) and bundled in `fonts/`. The demo page's `docs/font/huninn.ttf` is a subset keeping only the characters used, under the same license.
+- English text font **Space Grotesk** (Copyright 2020 The Space Grotesk Project Authors, https://github.com/floriankarsten/space-grotesk) and number and code font **JetBrains Mono** (Copyright 2020 The JetBrains Mono Project Authors, https://github.com/JetBrains/JetBrainsMono): both under the SIL Open Font License 1.1, with licenses in [fonts/OFL-SpaceGrotesk.txt](fonts/OFL-SpaceGrotesk.txt) and [fonts/OFL-JetBrainsMono.txt](fonts/OFL-JetBrainsMono.txt). The sg-*.ttf and jbm-*.ttf files in `docs/font/` are the same fonts.
 - The little octopus and little cloud are original characters drawn for this project, not official Anthropic or OpenAI logos.
