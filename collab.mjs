@@ -299,7 +299,8 @@ if (positionals[0] === "ui" && positionals.length === 1) {
   const colorOn = process.stdout.isTTY && !process.env.NO_COLOR;
   process.exit(await runLauncher({
     collabPath: fileURLToPath(import.meta.url),
-    port: Number.parseInt(process.env.COLLAB_UI_PORT ?? "7787", 10) || 7787,
+    // --port 有寫就用它（啟動頁預設 7787；被占用會自動換一個）
+    port: (process.argv.some((a) => a === "--port" || a.startsWith("--port=")) ? Number.parseInt(v.port, 10) : NaN) || Number.parseInt(process.env.COLLAB_UI_PORT ?? "7787", 10) || 7787,
     noOpen: v["no-open"],
     color: (code, text) => (colorOn ? `${code}${text}\x1b[0m` : text),
   }));
