@@ -2698,7 +2698,8 @@ setInterval(refresh, 2500);
 // 遮擋檢查：網址加 #overlap 才會跑（開發用）
 
 (function () {
-  if (!/overlap/.test(location.hash)) return;
+  if (!/overlap|align/.test(location.hash)) return;
+  var doOverlap = /overlap/.test(location.hash), doAlign = /align/.test(location.hash);
   var SEL = "button,a,input,select,textarea,label,summary,h1,h2,h3,h4,th,td,li,.pill,.v,.k,.hz,.tbtn,.name,.hat,.job,.now,.phase,.round,.meta,.msg,small,b,span,p,div";
   function own(el) {
     for (var c = el.firstChild; c; c = c.nextSibling) if (c.nodeType === 3 && c.nodeValue.trim()) return true;
@@ -2797,18 +2798,66 @@ setInterval(refresh, 2500);
       }
     });
   }
+  // ── 對齊檢查 ──
+  var near = [];
+  var BLOCKS = ".wrap > *, .track > *, .hud > .hud-cell, .pmwrap > *, .nums > .num, header .tools .tbtn, header .tools summary, .stopbar > button, .tabbar > .tab, .wrap > .card, .grid2 > *, .row > *";
+  function box(el) { var r = el.getBoundingClientRect(); return { l: r.left + scrollX, r: r.right + scrollX, t: r.top + scrollY, b: r.bottom + scrollY, h: r.height, w: r.width }; }
+  function alignScan() {
+    var els = [];
+    document.querySelectorAll(BLOCKS).forEach(function (el) {
+      if (el.tagName === "SCRIPT" || el.tagName === "STYLE" || el.id === "ovl-report") return;
+      if (el.closest("[hidden]") || el.closest("details:not([open])") && !el.closest("summary")) return;
+      var cs = getComputedStyle(el);
+      if (cs.display === "none" || cs.visibility === "hidden" || cs.position === "absolute" || cs.position === "fixed" && !el.closest(".stopbar")) return;
+      var b = box(el);
+      if (b.w < 8 || b.h < 8) return;
+      els.push({ el: el, b: b, p: el.parentElement });
+    });
+    var seen = new Set();
+    function add(a, c, what, d) {
+      var k = what + "|" + name(a.el) + "|" + name(c.el);
+      if (seen.has(k)) return; seen.add(k);
+      near.push(what + " " + d.toFixed(1) + "px: " + name(a.el) + "  vs  " + name(c.el));
+    }
+    for (var i = 0; i < els.length; i++) for (var j = i + 1; j < els.length; j++) {
+      var a = els[i], c = els[j];
+      if (a.p !== c.p) continue;
+      if (a.el.contains(c.el) || c.el.contains(a.el)) continue;
+      var rowish = Math.min(a.b.b, c.b.b) - Math.max(a.b.t, c.b.t) > Math.min(a.b.h, c.b.h) * 0.5;
+      var colish = Math.min(a.b.r, c.b.r) - Math.max(a.b.l, c.b.l) > Math.min(a.b.w, c.b.w) * 0.5;
+      if (rowish) {
+        var dt = Math.abs(a.b.t - c.b.t), db = Math.abs(a.b.b - c.b.b);
+        if (dt > 0.75 && dt <= 6) add(a, c, "top", dt);
+        if (db > 0.75 && db <= 6 && Math.abs(a.b.h - c.b.h) <= 6) add(a, c, "bottom", db);
+      }
+      if (colish) {
+        var dl = Math.abs(a.b.l - c.b.l), dr = Math.abs(a.b.r - c.b.r);
+        if (dl > 0.75 && dl <= 6) add(a, c, "left", dl);
+        if (dr > 0.75 && dr <= 6) add(a, c, "right", dr);
+      }
+    }
+  }
   function report() {
     var box = document.createElement("div");
     box.id = "ovl-report";
     box.setAttribute("translate", "no");
     box.style.cssText = "position:fixed;left:8px;bottom:8px;z-index:99999;max-width:min(560px,calc(100vw - 16px));max-height:45vh;overflow:auto;padding:10px 12px;border-radius:10px;font:12px/1.5 ui-monospace,Consolas,monospace;background:rgba(6,10,20,.94);color:#e8f0ff;border:1px solid " + (covered.size || clipped.size ? "#ff6b8a" : "#3ee6a6");
-    var lines = ["OVERLAP CHECK " + innerWidth + "px: covered=" + covered.size + " clipped=" + clipped.size];
-    covered.forEach(function (by, el) { lines.push("covered: " + name(el) + "  under  " + name(by)); });
-    clipped.forEach(function (v, el) { lines.push("clipped: " + name(el)); });
+    var bad = covered.size || clipped.size || near.length;
+    box.style.borderColor = bad ? "#ff6b8a" : "#3ee6a6";
+    var lines = [];
+    if (doOverlap) {
+      lines.push("OVERLAP CHECK " + innerWidth + "px: covered=" + covered.size + " clipped=" + clipped.size);
+      covered.forEach(function (by, el) { lines.push("covered: " + name(el) + "  under  " + name(by)); });
+      clipped.forEach(function (v, el) { lines.push("clipped: " + name(el)); });
+    }
+    if (doAlign) {
+      lines.push("ALIGN CHECK " + innerWidth + "px: near=" + near.length);
+      near.forEach(function (x) { lines.push("near " + x); });
+    }
     box.textContent = lines.join("\n");
     box.style.whiteSpace = "pre-wrap";
     document.body.appendChild(box);
-    window.__OVERLAP__ = { covered: covered.size, clipped: clipped.size, lines: lines };
+    window.__OVERLAP__ = { covered: covered.size, clipped: clipped.size, near: near.length, lines: lines };
   }
   // 等畫面和重播跑一下再掃；從上到下捲一遍，每一段都看
   var wait = Number((/overlap=(\d+)/.exec(location.hash) || [])[1] || 4) * 1000;
@@ -2820,10 +2869,10 @@ setInterval(refresh, 2500);
     (function next() {
       window.scrollTo({ top: ys[k], left: 0, behavior: "instant" });
       setTimeout(function () {
-        scan();
+        if (doOverlap) scan();
         k++;
         if (k < ys.length) next();
-        else { window.scrollTo({ top: 0, left: 0, behavior: "instant" }); report(); }
+        else { if (doAlign) alignScan(); window.scrollTo({ top: 0, left: 0, behavior: "instant" }); report(); }
       }, 150);
     })();
   }, wait);
