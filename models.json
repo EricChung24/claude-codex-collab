@@ -1,0 +1,23 @@
+{
+  "_說明": "可以選的模型。改這個檔就能加減選項。family 由強到弱排；子代理預設用比主代理低一階的那一族。Codex 的清單會先問 codex 本身（codex debug models），問不到才用這裡的。",
+  "claude": {
+    "families": ["fable", "opus", "sonnet", "haiku"],
+    "list": [
+      { "id": "fable", "label": "Fable（最新、最強）" },
+      { "id": "opus", "label": "Opus（強，適合規劃、審查）" },
+      { "id": "sonnet", "label": "Sonnet（快，日常寫程式）" },
+      { "id": "haiku", "label": "Haiku（最快、最省）" }
+    ],
+    "subWhenDefault": "sonnet"
+  },
+  "codex": {
+    "families": ["astra", "sol", "terra", "luna"],
+    "list": [
+      { "id": "gpt-6.3-astra", "label": "GPT-6.3-Astra（最強）" },
+      { "id": "gpt-6.2-sol", "label": "GPT-6.2-Sol（快，日常寫程式）" },
+      { "id": "gpt-6.1-terra", "label": "GPT-6.1 Terra（省）" },
+      { "id": "gpt-6-luna", "label": "GPT-6-Luna（最快、最省）" }
+    ],
+    "subWhenDefault": "gpt-6.2-sol"
+  }
+}

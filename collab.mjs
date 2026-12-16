@@ -16,6 +16,10 @@ import path from "node:path";
 import { parseArgs } from "node:util";
 import { ROLE_LABEL, runClaude, runCodex, runMock } from "./lib/agents.mjs";
 import { binFor } from "./lib/launch.mjs";
+import { looksOutOfQuota, resetHint } from "./lib/quota.mjs";
+import { MOCK_SHOT_JPG, checkSite, describeTarget, loadPlaywright, shotPath, siteSummary } from "./lib/sitecheck.mjs";
+import { MODEL_RE, codexModels, loadModelSettings, looksModelUnavailable, subModelFor } from "./lib/models.mjs";
+import { fileURLToPath } from "node:url";
 import { buildSnapshot, startDashboard, staticSnapshotHtml } from "./lib/dashboard.mjs";
 import { fileDiff } from "./lib/diff.mjs";
 import { Journal, describeChanges, diffSnapshots, snapshot } from "./lib/journal.mjs";
@@ -35,10 +39,16 @@ const HELP = `
   --swap                     角色互換：Codex 規劃/審查，Claude 實作
   --allow-shell              允許 Claude 實作時執行指令（預設不允許，只能改檔案）
   --claude-model <名稱>      指定 Claude 模型（例如 opus、sonnet）
-  --codex-model <名稱>       指定 Codex 模型
+  --codex-model <名稱>       指定 Codex 模型（node collab.mjs models 看有哪些）
+  --claude-sub-model <名稱>  Claude 的子代理用哪個模型（預設：比主代理低一階）
+  --codex-sub-model <名稱>   Codex 的子代理用哪個模型（預設：比主代理低一階）
   --timeout <分鐘>           每一棒最多等幾分鐘（預設 20）
   --claude-account <名字>    這次用哪個 Claude 帳號（預設：account use 選的那個）
   --codex-account <名字>     這次用哪個 Codex 帳號
+  --check-url <網址或檔名>   每次實作完，用真的瀏覽器打開它檢查（截圖、記下錯誤），結果交給審查
+                             例如 http://localhost:5173 或 index.html（工作資料夾裡的檔案）
+                             只看不動：不點按鈕、不填表單、不登入。第一次要先 node collab.mjs browser install
+  --auto-switch              某一位沒額度時不問你，直接換：先換同一個 AI 的其他帳號，沒有就讓另一位 AI 接手
   --resume                   讀收據，看上次停在哪，從最後完成的那一棒之後接著做
   --port <數字>              儀表板的連接埠（預設 7788）
   --no-dashboard             不開儀表板
@@ -85,10 +95,14 @@ try {
       "allow-shell": { type: "boolean", default: false },
       "claude-model": { type: "string" },
       "codex-model": { type: "string" },
+      "claude-sub-model": { type: "string" },
+      "codex-sub-model": { type: "string" },
       "claude-account": { type: "string" },
       "codex-account": { type: "string" },
       timeout: { type: "string", default: "20" },
       resume: { type: "boolean", default: false },
+      "auto-switch": { type: "boolean", default: false },
+      "check-url": { type: "string" },
       port: { type: "string", default: "7788" },
       "no-dashboard": { type: "boolean", default: false },
       "no-open": { type: "boolean", default: false },
@@ -167,6 +181,27 @@ if (positionals[0] === "ui" && positionals.length === 1) {
   }));
 }
 
+// 用瀏覽器檢查網站：node collab.mjs browser install | browser check <網址>
+if (positionals[0] === "browser") {
+  const { runBrowserCli } = await import("./lib/browser-cli.mjs");
+  process.exit(await runBrowserCli(positionals.slice(1), { workspace: path.resolve(v.workspace) }));
+}
+
+// 看有哪些模型：node collab.mjs models
+if (positionals[0] === "models" && positionals.length === 1) {
+  const { loadModelSettings: load, codexModels: cx, subModelFor: sub } = await import("./lib/models.mjs");
+  const { fileURLToPath: f2p } = await import("node:url");
+  const dir = path.dirname(f2p(import.meta.url));
+  const set = load(dir);
+  const cxl = await cx({ bin: binFor("codex"), toolDir: dir });
+  console.log("Claude 可以用的模型（清單在 models.json，也可以直接打完整名稱，例如 claude-opus-5-5）：");
+  for (const m of set.claude.list) console.log(`  ${m.id.padEnd(22)} ${m.label}　→ 子代理預設：${sub({ lead: m.id, sub: "", ...set.claude }).model}`);
+  console.log(`\nCodex 可以用的模型（${cxl.from === "codex" ? "問 codex 本身得到的" : "codex 沒回答，用 models.json 的"}）：`);
+  for (const m of cxl.list) console.log(`  ${m.id.padEnd(22)} ${m.label}　→ 子代理預設：${sub({ lead: m.id, sub: "", list: cxl.list, families: set.codex.families }).model}`);
+  console.log("\n用法：--claude-model opus --codex-model gpt-6.3-astra；子代理：--claude-sub-model、--codex-sub-model");
+  process.exit(0);
+}
+
 let goal = positionals.join(" ").trim();
 if (v.help || (!goal && !v.resume)) {
   console.log(HELP);
@@ -194,6 +229,28 @@ const opts = {
   allowShell: v["allow-shell"],
   timeoutMs: timeoutMin * 60_000,
 };
+for (const k of ["claude-model", "codex-model", "claude-sub-model", "codex-sub-model"]) {
+  if (v[k] && !MODEL_RE.test(v[k])) {
+    console.error(`模型名稱看起來不對：${v[k]}（--${k}）`);
+    process.exit(2);
+  }
+}
+
+// 模型：主代理用你選的（沒選就是 CLI 自己的預設），子代理預設比主代理低一階（設定在 models.json）
+const TOOL_DIR = path.dirname(fileURLToPath(import.meta.url));
+const modelSettings = loadModelSettings(TOOL_DIR);
+const codexList = v.mock || v["codex-sub-model"] ? { list: modelSettings.codex.list } : await codexModels({ bin: opts.codexBin, env: { ...process.env, ...(opts.codexEnv ?? {}) }, toolDir: TOOL_DIR, timeoutMs: 10_000 });
+const subPick = {
+  Claude: subModelFor({ lead: opts.claudeModel, sub: v["claude-sub-model"], ...modelSettings.claude }),
+  Codex: subModelFor({ lead: opts.codexModel, sub: v["codex-sub-model"], list: codexList.list, families: modelSettings.codex.families, subWhenDefault: modelSettings.codex.subWhenDefault }),
+};
+opts.claudeSubModel = subPick.Claude.model;
+opts.codexSubModel = subPick.Codex.model;
+/** 這次實際用的模型（換過的話會記下原因），儀表板和報告會顯示 */
+const modelInfo = {
+  Claude: { lead: opts.claudeModel || "", sub: subPick.Claude.model, subHow: subPick.Claude.how, fellBack: "" },
+  Codex: { lead: opts.codexModel || "", sub: subPick.Codex.model, subHow: subPick.Codex.how, fellBack: "" },
+};
 
 // ─────────────────────────────────────────────────────────
 // 終端機輸出
@@ -209,6 +266,32 @@ const accountNames = { Claude: runAccounts.claude.name, Codex: runAccounts.codex
 if (!v.mock && (accountNames.Claude !== DEFAULT_ACCOUNT || accountNames.Codex !== DEFAULT_ACCOUNT)) {
   const show = (n) => (n === DEFAULT_ACCOUNT ? "平常的登入" : n);
   console.log(c(DIM, `帳號：Claude 用「${show(accountNames.Claude)}」、Codex 用「${show(accountNames.Codex)}」`));
+}
+
+// 網站檢查：找 Playwright（找不到就提醒怎麼裝，這次先跳過）
+let siteTarget = null;
+let playwright = null;
+if (v["check-url"]) {
+  try {
+    siteTarget = describeTarget(v["check-url"]);
+  } catch {
+    console.error(`--check-url 看不懂：${v["check-url"]}（要是 http:// 或 https:// 開頭的網址，或工作資料夾裡的檔名）`);
+    process.exit(2);
+  }
+  if (!v.mock) {
+    playwright = await loadPlaywright({ workspace: path.resolve(v.workspace), toolDir: TOOL_DIR });
+    if (!playwright) {
+      console.log(c("\x1b[33m", "⚠ 還沒裝瀏覽器檢查工具（Playwright），這次先不檢查網站。要裝的話：node collab.mjs browser install"));
+      siteTarget = null;
+    }
+  }
+  if (siteTarget) console.log(c(DIM, `網站檢查：每次實作完打開 ${siteTarget.url ?? siteTarget.file}${siteTarget.kind === "public" ? "（公開網站：只看不動）" : ""}`));
+}
+let lastSite = null; // 最近一次檢查結果，給審查看
+
+if (!v.mock) {
+  const m = (x) => x || "預設";
+  console.log(c(DIM, `模型：Claude ${m(modelInfo.Claude.lead)}（子代理 ${m(modelInfo.Claude.sub)}）、Codex ${m(modelInfo.Codex.lead)}（子代理 ${m(modelInfo.Codex.sub)}）`));
 }
 
 const AGENTS = {
@@ -322,6 +405,12 @@ if (v.resume) {
     if (e.type === "op") ops.push({ n: e.n, agent: e.agent, at: e.at, kind: e.kind, text: e.text });
     if (e.type === "approval_needed") pendingApproval = e;
     if (e.type === "approval_result") pendingApproval = null;
+    if (e.type === "site_check") {
+      const t = dashTurns.find((x) => x.n === e.n);
+      const { type, runId: _r, n: _n, ...site } = e;
+      if (t) t.site = site;
+      lastSite = site;
+    }
   }
   if (ops.length > 2000) ops.splice(0, ops.length - 2000);
   // 插話：送出過、但還沒交給任何一棒的，這次接著送
@@ -358,13 +447,18 @@ if (v.resume) {
   leadName = v.swap ? "Codex" : "Claude";
   coderName = v.swap ? "Claude" : "Codex";
   maxRounds = Math.max(1, Number.parseInt(v.rounds ?? "3", 10) || 3);
-  journal.write({ type: "run_start", runId, goal, lead: leadName, coder: coderName, maxRounds, mock: v.mock, rulesHash, accounts: accountNames });
+  journal.write({ type: "run_start", runId, goal, lead: leadName, coder: coderName, maxRounds, mock: v.mock, rulesHash, accounts: accountNames, models: modelInfo });
   const stamp = new Date().toLocaleString("zh-TW", { hour12: false });
   if (!existsSync(logMd)) writeFileSync(logMd, `# 協作交接簿\n`, "utf8");
   appendFileSync(logMd, `\n---\n\n# 新任務（${stamp}）\n\n**目標：** ${goal}\n\n規劃/審查：${leadName}　實作：${coderName}\n`, "utf8");
 }
-const lead = AGENTS[leadName];
-const coder = AGENTS[coderName];
+// 誰負責哪個角色（沒額度時可以換人，所以用 let）
+let lead = AGENTS[leadName];
+let coder = AGENTS[coderName];
+const origRoles = { lead: leadName, coder: coderName };
+let quotaAsk = null; // 正在問你要不要換人
+let quotaDecision = null;
+const benched = {}; // 因為沒額度被換下來的：{ Claude: { at, reset, role } }
 
 // ─────────────────────────────────────────────────────────
 // 儀表板看的狀態
@@ -374,10 +468,10 @@ let pauseWanted = false; // 儀表板按了暫停
 let summary = null; // 結束時的總結
 let approval = null; // 正在等你批准的內容
 let approvalDecision = null; // 儀表板按下的決定
-const LIVE = new Set(["running", "paused", "needs_approval"]);
+const LIVE = new Set(["running", "paused", "needs_approval", "needs_switch"]);
 const isPaused = () => pauseWanted || existsSync(pauseFile);
 const publicState = () => ({
-  runId, goal, status, lead: leadName, coder: coderName, maxRounds, mock: v.mock, accounts: accountNames,
+  runId, goal, status, lead: lead?.name ?? leadName, coder: coder?.name ?? coderName, quotaAsk, benched, autoSwitch: v["auto-switch"], maxRounds, mock: v.mock, accounts: accountNames, models: modelInfo,
   round: [...dashTurns].reverse().find((t) => t.round)?.round ?? 0,
   acks: { Claude: Boolean(acks.Claude), Codex: Boolean(acks.Codex) },
   pauseRequested: status === "running" && isPaused(),
@@ -501,7 +595,7 @@ const stopWatcher = setInterval(pollControlFiles, 700);
 let dash = null;
 if (!v["no-dashboard"]) {
   const port = Number.parseInt(v.port, 10) || 7788;
-  const handlers = { getState: publicState, onStop: requestStop, onPause: setPause, onNote: (text, to) => addNote(text, to), getDiff, getPrompt, getReport: reportHtml, onApproval: decideApproval };
+  const handlers = { getState: publicState, onStop: requestStop, onPause: setPause, onNote: (text, to) => addNote(text, to), getDiff, getPrompt, getReport: reportHtml, onApproval: decideApproval, onSwitch: decideSwitch, onSwitchBack: requestSwitchBack, getShot };
   dash = await startDashboard({ port, lan: v.lan, ...handlers });
   if (dash.error) dash = await startDashboard({ port: 0, lan: v.lan, ...handlers });
   if (dash.error) {
@@ -546,7 +640,7 @@ function openBrowser(url) {
 // ─────────────────────────────────────────────────────────
 const clip = (s, n = 6000) => (s.length > n ? s.slice(0, n) + "\n…（後面省略，完整內容在 .collab/LOG.md）" : s);
 
-const common = (me, other, roleText) => `你是 ${me.name}，正在和另一位 AI（${other.name}）合作。你這一輪的角色是「${roleText}」。
+const common = (me, other, roleText) => `${me === other ? `你是 ${me.name}。原本合作的另一位 AI 暫時沒有額度，所以規劃、實作、審查都由你負責。你這一輪的角色是「${roleText}」。` : `你是 ${me.name}，正在和另一位 AI（${other.name}）合作。你這一輪的角色是「${roleText}」。`}
 目標：${goal}
 工作資料夾就是你目前所在的資料夾，只在這裡面工作。
 交接簿：.collab/LOG.md（每一輪雙方說過的話都在裡面，有需要就讀）。
@@ -598,6 +692,7 @@ ${coder.name} 第 ${round} 次實作的回報如下：
 ${clip(lastFromCoder)}
 >>>
 
+${lastSite ? `\n實作完之後，用真的瀏覽器打開網站檢查的結果（自動產生的，請一起考慮；JavaScript 錯誤和載入失敗通常要修）：\n<<<瀏覽器\n${siteSummary(lastSite)}\n瀏覽器>>>\n` : ""}
 請親自打開相關檔案檢查，對照目標和你先前定的驗收標準。這一輪不要自己改任何檔案。
 - 如果全部都符合：簡短說明理由，並在回覆的「最後一行」只寫 APPROVED 這個字。
 - 如果還有問題：列出具體要修正的項目給 ${coder.name}，不要寫 APPROVED。`;
@@ -658,6 +753,27 @@ async function runTurn(agent, role, prompt, round) {
   } catch (err) {
     res = { ok: false, exitCode: null, text: "", error: `程式錯誤：${err?.message ?? err}` };
   }
+  // 選的模型不能用（打錯、沒權限、帳號方案沒有）：改回 CLI 的預設模型，這一棒重跑一次
+  const modelKey = agent.name === "Claude" ? "claudeModel" : "codexModel";
+  if (!v.mock && !res.ok && !res.stopped && !stopper.signal.aborted && opts[modelKey] && looksModelUnavailable(`${res.error ?? ""}\n${res.text ?? ""}`)) {
+    const bad = opts[modelKey];
+    say(`⚠ 模型 ${bad} 不能用，改用 ${agent.name} 的預設模型重跑這一棒`);
+    opts[modelKey] = undefined;
+    Object.assign(modelInfo[agent.name], { lead: "", fellBack: `${bad} 不能用，已改回預設` });
+    journal.write({ type: "model_fallback", runId, n, agent: agent.name, from: bad });
+    try {
+      res = await agent.run({ role, prompt, cwd: workspace, opts, say, logFile, signal: stopper.signal });
+    } catch (err) {
+      res = { ok: false, exitCode: null, text: "", error: `程式錯誤：${err?.message ?? err}` };
+    }
+  }
+  // 模擬模式也能試「沒額度」：COLLAB_MOCK_QUOTA=Claude:3 → Claude 從第 3 棒開始說沒額度（換人或換回來前）
+  const mq = v.mock ? String(process.env.COLLAB_MOCK_QUOTA ?? "").match(/^(Claude|Codex):(\d+)$/) : null;
+  if (mq && mq[1] === agent.name && n >= Number(mq[2]) && !mockQuotaCleared.has(agent.name) && res.ok) {
+    res = { ok: false, exitCode: 1, text: "", error: "You've hit your usage limit · resets 3:00 PM（模擬）" };
+  }
+  const outOfQuota = !res.ok && !res.stopped && !stopper.signal.aborted && looksOutOfQuota(`${res.error ?? ""}\n${res.text ?? ""}`);
+  dt.model = v.mock ? "" : opts[modelKey] || "";
   if (stopper.signal.aborted) res = { ...res, ok: false, stopped: true, error: "已緊急停止" };
 
   const secs = Math.round((Date.now() - dt.startedAt) / 1000);
@@ -676,7 +792,7 @@ async function runTurn(agent, role, prompt, round) {
     promptFile,
   });
   Object.assign(dt, {
-    status: res.ok ? "ok" : res.stopped ? "stopped" : "failed",
+    status: res.ok ? "ok" : res.stopped ? "stopped" : outOfQuota ? "quota" : "failed",
     secs, exitCode: res.exitCode ?? null, changes, text: res.text, error: res.ok ? undefined : res.error, approved,
     diffFile: diffStats ? diffFile : undefined, diffStats: diffStats ?? undefined, protectedHits: hits.length ? hits : undefined,
   });
@@ -701,12 +817,24 @@ async function runTurn(agent, role, prompt, round) {
   }
 
   if (res.stopped) await finish("stopped", `■ 已緊急停止（${stopReason || "手動"}）。做到一半的改動留在資料夾裡，之後可以用 --resume 接著做。`);
+  if (!res.ok && outOfQuota && (await quotaGate(agent, role, n, res))) return { text: "", approved: false, retry: true };
   if (!res.ok) {
     console.error("\n" + c("\x1b[31m", `✖ ${res.error}`));
     console.error(c(DIM, `詳細紀錄：${logFile}`));
     await finish("failed", "✖ 這一棒失敗了。修好問題（例如登入）後，可以用 --resume 從這一棒重新開始。");
   }
-  return { text: res.text, approved };
+  return { text: res.text, approved, dt };
+}
+
+/** 截圖檔（只認 .collab/shots 裡的） */
+function getShot(name) {
+  const f = shotPath(collabDir, name);
+  if (!f) return null;
+  try {
+    return readFileSync(f);
+  } catch {
+    return null;
+  }
 }
 
 function buildSummary() {
@@ -783,7 +911,7 @@ function getPrompt(nRaw) {
 
 // 整份報告：一個可以離線打開、也能「重播」的 HTML 檔
 function reportHtml() {
-  return staticSnapshotHtml(buildSnapshot(publicState(), getDiff, getPrompt));
+  return staticSnapshotHtml(buildSnapshot(publicState(), getDiff, getPrompt, getShot));
 }
 function saveReport() {
   try {
@@ -806,6 +934,106 @@ function recordOp(agentName, n, text) {
   const rec = journal.write({ type: "op", runId, n, agent: agentName, kind, text: text.slice(0, 300) });
   ops.push({ n, agent: agentName, at: rec.at, kind, text: rec.text });
   if (ops.length > 2000) ops.shift();
+}
+
+// ─────────────────────────────────────────────────────────
+// 沒額度：問你要換誰（或 --auto-switch 自動換），之後可以換回來
+// ─────────────────────────────────────────────────────────
+const mockQuotaCleared = new Set();
+const switchFile = path.join(collabDir, "SWITCH");
+let switchBackWanted = null;
+const otherOf = (agent) => (agent.name === "Claude" ? AGENTS.Codex : AGENTS.Claude);
+function quotaOptions(agent) {
+  const key = agent.name.toLowerCase();
+  const opts2 = [];
+  const other = otherOf(agent);
+  if (!benched[other.name]) opts2.push({ id: "other", label: `換 ${other.name} 接手（${agent.name} 原本的工作也交給 ${other.name}）` });
+  for (const name of accounts.list(key)) {
+    if (name === accountNames[agent.name]) continue;
+    opts2.push({ id: `account:${name}`, label: `換成 ${agent.name} 的另一個帳號「${name === DEFAULT_ACCOUNT ? "平常的登入" : name}」` });
+  }
+  opts2.push({ id: "retry", label: `再試一次 ${agent.name}（額度回來了再按）` });
+  return opts2;
+}
+function decideSwitch(decision) {
+  if (status !== "needs_switch" || !quotaAsk) return { ok: false, error: "現在沒有要換人的事" };
+  if (!quotaAsk.options.some((o) => o.id === decision)) return { ok: false, error: "不認得的選項" };
+  quotaDecision = decision;
+  return { ok: true };
+}
+function requestSwitchBack(name) {
+  if (!benched[name]) return { ok: false, error: `${name} 沒有被換下來` };
+  switchBackWanted = name;
+  return { ok: true, note: "下一棒開始前換回來" };
+}
+function applySwitchBack() {
+  const name = switchBackWanted;
+  if (!name || !benched[name]) return;
+  switchBackWanted = null;
+  if (origRoles.lead === name) lead = AGENTS[name];
+  if (origRoles.coder === name) coder = AGENTS[name];
+  delete benched[name];
+  mockQuotaCleared.add(name);
+  journal.write({ type: "quota_switch_back", runId, agent: name, lead: lead.name, coder: coder.name });
+  console.log(c("\x1b[32m", `↩ 換回 ${name}：規劃/審查 ${lead.name}、實作 ${coder.name}`));
+  appendFileSync(logMd, `\n> 換回 ${name}：規劃/審查 ${lead.name}、實作 ${coder.name}\n`, "utf8");
+}
+async function quotaGate(agent, role, n, res) {
+  const reset = resetHint(`${res.error ?? ""}\n${res.text ?? ""}`);
+  const options = quotaOptions(agent);
+  console.log("\n" + c("\x1b[33m" + BOLD, `⚠ ${agent.name} 沒有額度了${reset ? `（大約 ${reset} 恢復）` : ""}。`));
+  let decision = null;
+  if (v["auto-switch"]) {
+    decision = options.find((o) => o.id.startsWith("account:"))?.id ?? options.find((o) => o.id === "other")?.id ?? null;
+    if (decision) console.log(c(DIM, `   --auto-switch：自動選「${options.find((o) => o.id === decision).label}」`));
+  }
+  if (!decision) {
+    quotaAsk = { n, agent: agent.name, role, reset, options, at: new Date().toISOString() };
+    quotaDecision = null;
+    status = "needs_switch";
+    console.log(c(BOLD, "   儀表板上選要怎麼做：") + options.map((o) => `\n   · ${o.label}`).join(""));
+    console.log(c(DIM, `   沒開儀表板的話：在 .collab 裡建立 SWITCH 檔，內容寫 ${options.map((o) => o.id).join(" 或 ")}；Ctrl+C 是緊急停止`));
+    while (!decision) {
+      pollControlFiles();
+      if (stopper.signal.aborted) decision = "stop";
+      else if (quotaDecision) decision = quotaDecision;
+      else if (existsSync(switchFile)) {
+        const want = readFileSync(switchFile, "utf8").trim();
+        rmSync(switchFile, { force: true });
+        if (options.some((o) => o.id === want)) decision = want;
+        else console.log(c("\x1b[31m", `   SWITCH 檔的內容「${want}」不認得`));
+      } else await new Promise((r) => setTimeout(r, 400));
+    }
+    quotaAsk = null;
+    quotaDecision = null;
+    status = "running";
+  }
+  if (decision === "stop") await finish("stopped", `■ 已緊急停止（${stopReason || "手動"}），停在 ${agent.name} 沒額度的時候。之後可以用 --resume 接著做。`);
+  const note = (text) => {
+    console.log(c("\x1b[32m", `↪ ${text}`));
+    appendFileSync(logMd, `\n> ${text}\n`, "utf8");
+  };
+  if (decision === "other") {
+    const other = otherOf(agent);
+    benched[agent.name] = { at: new Date().toISOString(), reset, roles: [lead === agent ? "lead" : null, coder === agent ? "coder" : null].filter(Boolean) };
+    if (lead === agent) lead = other;
+    if (coder === agent) coder = other;
+    note(`${agent.name} 沒額度，改由 ${other.name} 接手：規劃/審查 ${lead.name}、實作 ${coder.name}`);
+  } else if (decision.startsWith("account:")) {
+    const name = decision.slice("account:".length);
+    const key = agent.name.toLowerCase();
+    const patch = accounts.envPatch(key, name);
+    if (key === "claude") opts.claudeEnv = patch;
+    else opts.codexEnv = patch;
+    accountNames[agent.name] = name;
+    mockQuotaCleared.add(agent.name);
+    note(`${agent.name} 改用帳號「${name === DEFAULT_ACCOUNT ? "平常的登入" : name}」`);
+  } else {
+    mockQuotaCleared.add(agent.name);
+    note(`再試一次 ${agent.name}`);
+  }
+  journal.write({ type: "quota_switch", runId, n, agent: agent.name, decision, reset, lead: lead.name, coder: coder.name });
+  return true;
 }
 
 // ─────────────────────────────────────────────────────────
@@ -939,14 +1167,74 @@ if (pendingApproval) {
   const { at, ...req } = pendingApproval;
   await approvalGate({ ...req, at }, null);
 }
-for (const agent of [lead, coder]) {
-  if (acks[agent.name] === rulesHash) continue;
-  const other = agent === lead ? coder : lead;
-  const { text } = await runTurn(agent, "ack", ackPrompt(agent, other), 0);
-  if (!lastLineIs(text, "RULES-ACK")) {
-    await finish("failed", `✖ ${agent.name} 沒有確認規則（回覆最後一行不是 RULES-ACK），為了安全先停下來。請看交接簿裡它的說明，必要時修改 .collab/RULES.md 再用 --resume。`);
+for (const which of ["lead", "coder"]) {
+  for (;;) {
+    const agent = which === "lead" ? lead : coder;
+    if (acks[agent.name] === rulesHash) break;
+    const other = agent === lead ? coder : lead;
+    const r = await runTurn(agent, "ack", ackPrompt(agent, other), 0);
+    if (r.retry) continue; // 沒額度換人了：換上來的那位也要先讀規則
+    if (!lastLineIs(r.text, "RULES-ACK")) {
+      await finish("failed", `✖ ${agent.name} 沒有確認規則（回覆最後一行不是 RULES-ACK），為了安全先停下來。請看交接簿裡它的說明，必要時修改 .collab/RULES.md 再用 --resume。`);
+    }
+    acks[agent.name] = rulesHash;
+    break;
   }
-  acks[agent.name] = rulesHash;
+}
+
+/** 跑一棒；沒額度換人之後，用換上來的那位重跑這一棒 */
+async function turn(which, role, makePrompt, round) {
+  for (;;) {
+    applySwitchBack();
+    let agent = which === "lead" ? lead : coder;
+    if (acks[agent.name] !== rulesHash) {
+      const other = otherOf(agent);
+      const a = await runTurn(agent, "ack", ackPrompt(agent, other), 0);
+      if (a.retry) continue;
+      if (!lastLineIs(a.text, "RULES-ACK")) await finish("failed", `✖ ${agent.name} 沒有確認規則，為了安全先停下來。`);
+      acks[agent.name] = rulesHash;
+    }
+    const r = await runTurn(agent, role, makePrompt(), round);
+    if (r.retry) continue;
+    if (role === "code" && siteTarget) await runSiteCheck(r.dt);
+    return r;
+  }
+}
+
+async function runSiteCheck(dt) {
+  banner(`🌐 瀏覽器檢查：${siteTarget.url ?? siteTarget.file}`);
+  const shotFile = path.join(collabDir, "shots", `${runId}-${String(dt.n).padStart(3, "0")}.jpg`);
+  let r;
+  if (v.mock) {
+    r = mockSiteResult(dt.n, shotFile);
+  } else {
+    try {
+      r = await checkSite({ pw: playwright.pw, target: v["check-url"], workspace, shotFile });
+    } catch (err) {
+      r = { ok: false, error: String(err?.message ?? err), consoleErrors: [], pageErrors: [], badRequests: [] };
+    }
+  }
+  dt.site = r;
+  lastSite = r;
+  journal.write({ type: "site_check", runId, n: dt.n, ...r });
+  const errs = (r.pageErrors?.length ?? 0) + (r.consoleErrors?.length ?? 0);
+  console.log(r.ok ? c("\x1b[32m", `✓ 頁面打得開，沒有錯誤（${r.status ?? "?"}，${r.loadMs ?? "?"} ms）`) : c("\x1b[33m", `⚠ ${r.error ? r.error : `發現 ${errs} 個錯誤、${r.badRequests?.length ?? 0} 個載入失敗`}`));
+  if (r.needBrowser) console.log(c(DIM, "   這台電腦沒有可以用的瀏覽器：node collab.mjs browser install 會幫你裝"));
+  appendFileSync(logMd, `\n### 🌐 瀏覽器檢查（第 ${dt.n} 棒之後）\n\n${siteSummary(r)}\n`, "utf8");
+}
+
+/** 模擬模式的假檢查：第一次有一個錯誤，之後都正常（看流程用） */
+function mockSiteResult(n, shotFile) {
+  const first = !dashTurns.some((t) => t.site);
+  try {
+    mkdirSync(path.dirname(shotFile), { recursive: true });
+    writeFileSync(shotFile, Buffer.from(MOCK_SHOT_JPG, "base64"));
+  } catch {}
+  return {
+    at: Date.now(), target: v["check-url"], kind: siteTarget.kind, url: siteTarget.url ?? siteTarget.file, browser: "Chromium（模擬）",
+    ok: !first, status: 200, loadMs: 180 + n * 7, title: "hello", shot: path.basename(shotFile),
+    consoleErrors: [], pageErrors: first ? ["ReferenceError: clock is not defined（模擬）"] : [], badRequests: first ? ["404 /favicon.ico"] : [],
+  };
 }
 
 // 從收據決定接下來做哪一棒：規劃、實作1、審查1、實作2、審查2…
@@ -960,15 +1248,15 @@ if (doneWork.at(-1)?.approved) await finish("approved", `✔ ${lead.name} 已經
 let step = doneWork.length; // 下一棒在順序裡的位置（0 = 規劃）
 
 if (step === 0) {
-  fromLead = (await runTurn(lead, "plan", planPrompt(), 0)).text;
+  fromLead = (await turn("lead", "plan", () => planPrompt(), 0)).text;
   step = 1;
 }
 while (Math.ceil(step / 2) <= maxRounds) {
   const round = Math.ceil(step / 2); // step 1,2 → 第 1 輪；3,4 → 第 2 輪
   if (step % 2 === 1) {
-    fromCoder = (await runTurn(coder, "code", codePrompt(fromLead, round), round)).text;
+    fromCoder = (await turn("coder", "code", () => codePrompt(fromLead, round), round)).text;
   } else {
-    const r = await runTurn(lead, "review", reviewPrompt(fromCoder, round), round);
+    const r = await turn("lead", "review", () => reviewPrompt(fromCoder, round), round);
     fromLead = r.text;
     if (r.approved) await finish("approved", `✔ ${lead.name} 驗收通過（第 ${round} 輪）。成果在：${workspace}`);
   }
