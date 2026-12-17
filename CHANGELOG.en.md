@@ -4,6 +4,12 @@
 
 What changed in each SoCollab version, newest first. For installing and using it, see the [README](README.en.md).
 
+## v0.13.2
+
+- **A prettier octopus animation**: rounded squares in a softer purple palette, framed in a card with month labels on top, weekday labels on the left and the year's contribution count in the corner. The octopus is a little bigger, bobs and blinks, blows bubbles, carries a shadow and glides between squares with eased motion.
+- **Eating effects**: a square pops before it shrinks away, with a small sparkle beside it. When the grid is cleared, the squares grow back in a wave from left to right, then the round starts again.
+- **Stars in the dark version**: a deep purple night sky with twinkling stars. The pixels stay crisp on high-resolution screens.
+
 ## v0.13.1
 
 - **Octopus animation at the top of the README**: SoCollab's pixel octopus walks over EricChung24's GitHub contribution grid for the past year and eats every square that has contributions, then starts again. A GitHub Action redraws it every day (`scripts/contrib-octopus.mjs`, saved to the `output` branch), in light and dark versions, using only the repository's own token.

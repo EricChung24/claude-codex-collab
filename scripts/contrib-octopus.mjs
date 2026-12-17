@@ -186,9 +186,9 @@ function render(weeks, theme) {
 
   const gx = (x) => LEFT + x * PITCH;
   const gy = (y) => TOP + y * PITCH;
-  // 嘴巴（像素 12, 12.5）對準格子中心
+  // 嘴巴（像素 12, 12）對準格子中心，座標落在半像素上，高解析度螢幕不糊
   const ox = (x) => r2(gx(x) + CELL / 2 - 12 * S);
-  const oy = (y) => r2(gy(y) + CELL / 2 - 12.5 * S);
+  const oy = (y) => r2(gy(y) + CELL / 2 - 12 * S);
 
   const eatAt = new Map();
   route.forEach((c, i) => { if (!c.walk) eatAt.set(`${c.x},${c.y}`, times[i + 1]); });
