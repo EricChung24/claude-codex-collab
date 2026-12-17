@@ -4,6 +4,11 @@
 
 SoCollab 每一版改了什麼，最新的在最上面。怎麼安裝、怎麼用，看 [README](README.md)。
 
+## v0.16.1
+
+- **修好啟動頁左上角的 logo 破圖**：啟動頁（`node collab.mjs ui`）的安全規則原本沒放行內嵌圖片，瀏覽器就把 logo 擋掉，只剩「SoCollab」底線字和破圖小圖示；同一個原因也讓啟動頁裡的 Lucide 小圖示和分頁圖示沒顯示。現在放行本機內嵌的圖片（`img-src 'self' data:`），其他規則不變，一樣只接受本機連線和通行碼。
+- 測試多一條：啟動頁和儀表板的安全規則都要放行內嵌圖片，以後不會再因為這個破圖。
+
 ## v0.16.0
 
 - **新的介紹頁**：[ericchung24.github.io/socollab](https://ericchung24.github.io/socollab/)（英文 `en.html`）現在是一頁看懂 SoCollab 的介紹頁，原本的儀表板展示搬到 `demo.html`（英文 `demo-en.html`），舊網址會直接帶到介紹頁。
