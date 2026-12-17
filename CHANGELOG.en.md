@@ -4,6 +4,14 @@
 
 What changed in each SoCollab version, newest first. For installing and using it, see the [README](README.en.md).
 
+## v0.14.1
+
+- **Interface icons switched to Lucide, OK for commercial use**: the small icons on buttons, statuses and features used to be emoji, which look different on every computer and system and come from each system's own font. Pages now swap them automatically for one set of line icons, [Lucide](https://lucide.dev) (ISC license, free for commercial use; a few come from Feather, MIT license). They take the text color and stay clear on the dark screens. Drop-down menus can't hold icons, so the emoji is removed there and only the text stays.
+- 29 were replaced: 🗺 map, 🔧 wrench, 🧊 snowflake, 📄 document, 📁 folder, ⬇ download, ⬆ upload, 🌐 globe, ✨ sparkles, 🔕/🔔 bell, ⏸ pause, ⏳ hourglass, 🧬 fork, ⚠ warning triangle, 💤 moon, 📊 bar chart, 💡 light bulb, 📚 book, ⚡ lightning, 📝 notebook, 🏗 layers, 📦 package, 🎉 party popper, 🔗 link, ✅ check circle, 🔑 key and 🔊/🔇 speaker. The warning mark in the launcher's folder check uses the same icon.
+- **Unchanged**: the SoCollab name and logo, the original pixel characters (little octopus, little cloud, little star), and the names Claude, Codex and Gemini. Plain text symbols such as ✓ ✔ ✖ ▶ → ↻ × and terminal text are unchanged too.
+- The full license is in `third_party/lucide/LICENSE`, with a copy in the pages' CSS; the README's License section names the source.
+- The language switch still works: after the icon swap, translations and switching back to Chinese still line up. `scripts/test-v14.mjs` adds icon checks.
+
 ## v0.14.0
 
 - **Architecture discussion**: spec mode (including PRD input) adds a round just for the technical architecture. The PM first reads your requirements, then asks in order: whether to split front end and back end, the front end, the back end, the database and how to deploy, skipping topics that don't apply. Every question has 2 to 6 options, a suggested option and a one-sentence "Why this is suggested"; you can pick an option, take the suggestion or type your own. The decisions go into the "Technical architecture" section of `SPEC.md`, and every later turn follows them without switching tools; if something truly can't work, the turn explains why in its report so the PM can ask you.

@@ -6,6 +6,9 @@ import { request } from "node:http";
 import { archMermaid, parseArch, parseFlow, withArchDiagram } from "../lib/archdiagram.mjs";
 import { findWebRoot, startPreview } from "../lib/preview.mjs";
 import { parseClarify } from "../lib/pm.mjs";
+import { ICON_EMOJI, ICON_SVG, iconCss } from "../lib/icons.mjs";
+import { makeTr, i18nScript } from "../lib/i18n.mjs";
+import { readFileSync } from "node:fs";
 
 let failed = 0;
 const ok = (cond, msg) => { console.log(`${cond ? "✔" : "✖"} ${msg}`); if (!cond) failed++; };
@@ -57,6 +60,15 @@ ok((await get("/", { host: "evil.example" })).code === 403, "別的網域名稱�
 ok((await get("/", { method: "POST" })).code === 405, "只能看，不能寫");
 ok((await get("/some/page")).body.includes("hi"), "單頁應用的路徑會回首頁");
 pv.close();
+
+// ── 圖示（Lucide，可商用）──
+ok(Object.values(ICON_EMOJI).every((n) => ICON_SVG[n] && ICON_SVG[n].startsWith("<")), "每個 emoji 都有對應的 Lucide 圖示（" + Object.keys(ICON_EMOJI).length + " 個）");
+const css = iconCss();
+ok(css.includes("ISC License") && css.includes("Cole Bemis") && css.includes("lucide.dev"), "網頁裡的圖示帶著授權說明");
+ok(readFileSync(new URL("../third_party/lucide/LICENSE", import.meta.url), "utf8").includes("ISC License"), "third_party/lucide/LICENSE 授權檔在");
+ok(i18nScript(null).includes("so-icons"), "網頁會自動把 emoji 換成圖示");
+const trEn = makeTr("en");
+ok(trEn(" 部署預覽") === " Deploy preview", "換成圖示之後英文翻譯照樣對得上");
 
 console.log(failed ? `\n${failed} 項沒過` : "\n✔ 全部通過");
 process.exit(failed ? 1 : 0);
