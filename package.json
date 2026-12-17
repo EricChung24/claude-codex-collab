@@ -1,6 +1,6 @@
 {
   "name": "socollab",
-  "version": "0.12.2",
+  "version": "0.13.0",
   "description": "SoCollab：讓 Claude Code 和 OpenAI Codex 兩個終端機 AI 輪流合作完成同一個目標",
   "license": "MIT",
   "type": "module",
