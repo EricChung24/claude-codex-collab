@@ -152,9 +152,9 @@ a { color: inherit; }
 .pill i { width: 1px; height: 14px; background: var(--line-2); }
 .pill .ico { opacity: .7; }
 .pill:hover { border-color: rgba(185, 198, 255, .45); color: var(--ink); }
-h1 { margin: 26px auto 0; font-size: clamp(40px, 7.4vw, 88px); line-height: 1.04; letter-spacing: -.035em; font-weight: 700; max-width: 14ch; }
+h1 { margin: 26px auto 0; font-size: clamp(40px, 7.4vw, 88px); line-height: 1.04; letter-spacing: -.035em; font-weight: 700; max-width: none; }
 html[lang="zh-Hant"] h1 { letter-spacing: -.01em; line-height: 1.14; max-width: none; }
-h1 span { display: block; }
+h1 span { display: block; text-wrap: balance; }
 h1 .b { background: linear-gradient(92deg, #ffb27a 0%, #ff8a3d 18%, #8fa5ff 50%, #b99bff 78%, #d7c6ff 100%); -webkit-background-clip: text; background-clip: text; color: transparent; padding-bottom: .06em; }
 .sub { margin: 22px auto 0; max-width: 34em; text-wrap: balance; color: #b8c2de; font-size: clamp(16px, 1.9vw, 19px); }
 .actions { margin-top: 34px; display: flex; flex-direction: column; align-items: center; gap: 18px; }
