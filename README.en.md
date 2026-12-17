@@ -228,6 +228,9 @@ At most 3 rounds of "build → review" (change it with `--rounds`). To swap role
 - **Sub-agents split the work**: if you set sub-agents, every build turn is split into exactly that many parts that run at the same time, then merged back. On screen, little copies pop out and fly back when they're done.
 - **PM chat**: ask the PM what's happening at any time, or have it pass a change of direction to the AI that's working. The PM can only look; it can't edit files.
 - **Specs and PRDs**: the PM asks detailed questions and writes a spec, or you feed it a PRD (Markdown, Word, PDF, PowerPoint, web page), and work starts once you confirm. The spec is saved as `SPEC.md` in the workspace and the PRD as `.collab/PRD.md`, and every turn reads them. Every requirement gets a fixed case ID: A01, A02…
+- **Architecture discussion and diagram**: spec mode adds a round just for the technical architecture: whether to split front end and back end, what to use for each, the database and how to deploy. Every question has a suggested option and a one-sentence reason; if you're not sure, take the suggestion. Your choices go into the "Technical architecture" section of `SPEC.md` and every later turn follows them. An architecture diagram (Mermaid) is drawn automatically into the spec and the PDF close-out report.
+- **Deploy preview**: when a web project reaches a milestone, the results panel has "Open the site" to view it on your computer (only this computer can see it). For a public preview link, you press "⬆ Publish preview link" yourself, and it uploads with the Vercel CLI you're already signed in to. Nothing is published automatically, and the program never touches your keys.
+- **Learning mode**: switch on 📚 Learning mode on the launcher or in the PM chat. After each turn the PM explains in plain words what changed and why, and teaches one idea. It uses some extra quota and can be switched off any time.
 - **Browser dashboard**: see live who is working, how far along it is and whether you're needed. Every turn's output, the lines it changed and the split table are there.
 - **Stop, cool down, interject**: the red button stops at once; cool-down makes the AIs put their work down and wait for you; you can add an instruction mid-run.
 - **Automatic switch when quota runs out**: when one AI runs out, switch to another account of the same AI, or let another AI take over.
@@ -614,6 +617,7 @@ After you edit it, both AIs reread and confirm it before their next turn. If eit
 | `--spec` | Spec mode (the PM asks in detail first; work starts when you press "Build from the spec") |
 | `--prd <file>` | Feed a PRD (md, txt, docx, pdf, pptx, html): the PM turns it into a spec and task list, and work starts after you confirm; with no goal given, the PRD's title is used |
 | `--auto-close` | Close out automatically at each milestone instead of waiting for you |
+| `--learn` | Learning mode: after each turn the PM explains in plain words what changed and why (can also be switched on the dashboard) |
 | `--check-url index.html` | After each build, check this URL or file in a real browser |
 | `--auto-switch` | When out of quota, switch account or AI without asking |
 | `--claude-model opus` | Set the Claude model (`--claude-sub-model` sets the sub-agents') |
@@ -693,7 +697,9 @@ socollab\
 ├─ lib\sitecheck.mjs       Website checks in a browser (Playwright, look only)
 ├─ lib\browser-cli.mjs     The node collab.mjs browser command
 ├─ lib\folders.mjs         Folder picking on the launcher
-├─ lib\report-pdf.mjs      PDF close-out report content (sections, traceability table, charts, sign-off)
+├─ lib\report-pdf.mjs      PDF close-out report content (sections, traceability table, charts, architecture diagram, sign-off)
+├─ lib\archdiagram.mjs     Draws the architecture diagram from the spec's technical architecture (Mermaid, also drawn in the PDF)
+├─ lib\preview.mjs         Deploy preview: a read-only local preview server on 127.0.0.1; publishes with your Vercel CLI only when you press the button
 ├─ lib\pdf.mjs             Hand-written PDF generator (embedded fonts, tables, charts, contents, headers/footers), no outside packages
 ├─ lib\ttf.mjs             Reads TrueType fonts and keeps only the characters used (for the PDF and demo page)
 ├─ lib\fontserve.mjs       Serves the Huninn font to the launcher and dashboard
