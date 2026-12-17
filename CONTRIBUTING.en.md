@@ -50,7 +50,9 @@ npm run test:english          # English mode: a whole run; no Chinese in the ter
 Also:
 
 - If you changed the screens (dashboard, launcher, phrase table), run the optional UI test. It finds Chinese left in English mode and checks the replay timeline: `npm i --no-save jsdom && node scripts/test-ui.mjs` (run `node scripts/build-pages.mjs` first to regenerate the demo). To give a sentence built in code its own English, use `data-en="English"` (for attributes, `data-en-placeholder`, `data-en-title`).
-- If you changed the layout: add `#overlap` to the demo page address (`#overlap=33` on the replay page) and check the result at the bottom left at desktop and phone widths, in both languages. It should read `covered=0 clipped=0`.
+- If you changed the layout: add `#overlap` to the demo page address (`#overlap=33` on the replay page) and check the result at the bottom left at desktop and phone widths, in both languages. It should read `covered=0 clipped=0`. Add `#align` (or `#overlap-align=8`) to also find blocks that are a few pixels off.
+- If you changed how the dashboard updates: `npm run bench` measures the delay from AI output to the screen.
+- If you changed the octopus animation at the top of the README: `node scripts/contrib-octopus.mjs --demo --out /tmp/octo` draws it once from fake data (no network); open `/tmp/octo/socollab-octopus.svg` in a browser.
 - If you changed a `.mjs` file, run `node --check file.mjs` first to catch syntax errors.
 - If you changed the launcher or dashboard, click through it once with `node collab.mjs ui`; check motion with "Motion: off" and with the system's "reduce motion" setting too.
 - If you changed the PDF report, open the PDF in `.collab/reports/` and check the layout of every page and that Chinese text doesn't turn into boxes.

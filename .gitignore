@@ -3,3 +3,4 @@ workspace/
 demo-workspace/
 *.zip
 .collab/
+workspace-*/

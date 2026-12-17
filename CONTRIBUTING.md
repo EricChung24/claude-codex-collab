@@ -50,7 +50,9 @@ npm run test:english          # 英文模式：整個跑一次，終端機、檔
 另外：
 
 - 改了畫面（儀表板、啟動頁、翻譯表）：跑選用的畫面測試，它會找英文模式下漏翻的中文，也會檢查重播的時間軸：`npm i --no-save jsdom && node scripts/test-ui.mjs`（先 `node scripts/build-pages.mjs` 重新產生展示頁）。程式組出來的句子要附英文時，用 `data-en="English"`（屬性用 `data-en-placeholder`、`data-en-title`）。
-- 改了版面：在展示頁網址後面加 `#overlap`（重播頁用 `#overlap=33`），電腦和手機寬度、中英文都看一次左下角的結果，要是 `covered=0 clipped=0`。
+- 改了版面：在展示頁網址後面加 `#overlap`（重播頁用 `#overlap=33`），電腦和手機寬度、中英文都看一次左下角的結果，要是 `covered=0 clipped=0`。加 `#align`（或 `#overlap-align=8`）會再找出只差幾 px 沒對齊的區塊。
+- 改了儀表板的更新方式：`npm run bench` 量 AI 輸出到畫面上的延遲。
+- 改了 README 最上面的小章魚動畫：`node scripts/contrib-octopus.mjs --demo --out /tmp/octo` 用假資料畫一次（不連網），用瀏覽器打開 `/tmp/octo/socollab-octopus.svg` 看。
 - 改了 `.mjs` 檔，先跑 `node --check 檔名` 確定沒有語法錯誤。
 - 改了啟動頁或儀表板：用 `node collab.mjs ui` 實際點一次；動態效果請也在「動態：關」和系統「減少動態效果」下看一次。
 - 改了 PDF 報告：打開 `.collab/reports/` 裡的 PDF，看每一頁的排版、中文字有沒有變成方框。

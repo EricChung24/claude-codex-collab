@@ -11,6 +11,14 @@
 A terminal-AI collaboration tool: one plans and reviews, the other writes the code, and they keep going until the work passes review. The interface comes in Traditional Chinese and English.<br>
 <a href="#how-to-use-it-quick-start">How to use</a> ・ <a href="https://ericchung24.github.io/socollab/">Live demo</a> ・ <a href="#contributing">Contributing</a> ・ <a href="LICENSE">MIT License</a></p>
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/EricChung24/socollab/output/socollab-octopus-dark.svg">
+    <img src="https://raw.githubusercontent.com/EricChung24/socollab/output/socollab-octopus.svg" alt="SoCollab's pixel octopus eating the squares on EricChung24's GitHub contribution grid, one by one" width="100%">
+  </picture>
+  <br><sub>SoCollab's octopus eating EricChung24's contributions from the past year, redrawn every day</sub>
+</p>
+
 # SoCollab
 
 One command gets terminal AIs (**Claude Code**, **OpenAI Codex** and **Google Gemini CLI**) working toward the same goal, and a **browser dashboard** shows you what each of them is doing in real time.
@@ -25,6 +33,7 @@ Pick your computer and follow the steps. Neither needs **`npm install`**: this p
 
 - [Mac: first-time install](#mac-quick-start)
 - [Windows: first-time install](#windows-quick-start)
+- Downloading and updating later: see [Download and update with git](#download-and-update-with-git)
 - After installing: see [Getting started](#getting-started)
 
 <a id="mac-quick-start"></a>
@@ -112,7 +121,7 @@ cd ~/socollab
 node collab.mjs ui
 ```
 
-To update to the latest version, run `git pull` inside the `socollab` folder. If you get stuck, see [Installing on a Mac](#installing-on-a-mac) and [FAQ](#faq) below.
+To update to the latest version, see [Download and update with git](#download-and-update-with-git). If you get stuck, see [Installing on a Mac](#installing-on-a-mac) and [FAQ](#faq) below.
 
 <a id="windows-quick-start"></a>
 ### Windows: first-time install (6 steps)
@@ -128,9 +137,67 @@ To update to the latest version, run `git pull` inside the `socollab` folder. If
    ```
    If you see "running scripts is disabled on this system", use `npm.cmd` instead of `npm`.
 3. **Sign in**: type `claude` (then `/exit` once signed in), then `codex login`.
-4. **Download SoCollab**: on the [GitHub page](https://github.com/EricChung24/socollab) press **Code → Download ZIP** and unzip it, or run `git clone https://github.com/EricChung24/socollab.git`, then `cd` into the folder.
+4. **Download SoCollab**: on the [GitHub page](https://github.com/EricChung24/socollab) press **Code → Download ZIP** and unzip it, or download it with git (see [Download and update with git](#download-and-update-with-git) below), then `cd` into the folder.
 5. **Health check**: `node collab.mjs doctor`; you want everything ✔.
 6. **Start**: double-click **`start-collab.cmd`** in the folder, or type `node collab.mjs ui`.
+
+<a id="download-and-update-with-git"></a>
+### Download and update with git
+
+**First download (git clone)**
+
+Mac (Terminal):
+
+```bash
+cd ~
+git clone https://github.com/EricChung24/socollab.git
+cd socollab
+```
+
+Windows (PowerShell):
+
+```powershell
+cd $HOME
+git clone https://github.com/EricChung24/socollab.git
+cd socollab
+```
+
+This makes a `socollab` folder in your user folder (`~/socollab` on a Mac, `C:\Users\<your name>\socollab` on Windows).
+
+> If Windows says `git` isn't a command, run `winget install Git.Git`, then close PowerShell and open it again. If a Mac asks to install the command line developer tools, press **Install**.
+
+**Updating later (git pull)**
+
+1. If SoCollab is running, press **Ctrl+C** in the terminal that runs it.
+2. Go into the folder and pull the latest version:
+
+   Mac:
+
+   ```bash
+   cd ~/socollab
+   git pull
+   ```
+
+   Windows:
+
+   ```powershell
+   cd $HOME\socollab
+   git pull
+   ```
+
+3. Start it again: `node collab.mjs ui` (on Windows you can also double-click `start-collab.cmd`). Close the old launcher or dashboard tabs in your browser and use the newly opened one.
+
+Updating doesn't touch your things: accounts and settings live in `~/.claude-codex-collab`, and workspaces (`workspace`, `workspace-2`…) aren't tracked by git. To see which version you have, run `git log -1 --oneline` or check [CHANGELOG.en.md](CHANGELOG.en.md).
+
+**If the update shows an error**
+
+- **`Your local changes to the following files would be overwritten by merge`**: you changed one of SoCollab's own files (for example `templates.json`).
+  - To keep your changes: run `git stash`, `git pull`, then `git stash pop`. If the last step reports a conflict, open the files it lists, keep the part you want and delete the `<<<<<<<`, `=======` and `>>>>>>>` lines.
+  - To drop your changes: run `git reset --hard origin/main`, then `git pull`. This only discards your edits to SoCollab's files; your workspaces aren't affected.
+- **`fatal: not a git repository`**: you downloaded the ZIP, so `git pull` can't work. Pick one:
+  - Switch to git (recommended; later updates are just `git pull`): clone a fresh copy as in "First download" above, then move the `workspace` folder over from the old folder.
+  - Keep using the ZIP: download it again, unzip it into a new folder, and move the old `workspace` folder over.
+- **Any other error you don't understand**: rename the `socollab` folder as a backup (for example `socollab-old`), clone a fresh copy, then move `workspace` over.
 
 ---
 
@@ -155,143 +222,26 @@ At most 3 rounds of "build → review" (change it with `--rounds`). To swap role
 
 **A character's look follows the AI, not the role.** Whichever seat uses Claude shows an **orange little octopus**; whichever uses Codex shows a **little cloud**; whichever uses Gemini shows a **purple little star** (all are original characters drawn for this project). So you may see two octopuses or two clouds; the screen labels them No. 1 and No. 2. The left side is always "plan · review" and the right side is always "build". When one runs out of quota and the other AI takes over, that seat's character spins once and "poofs" into the other one.
 
-## What's new in this version (v0.13)
+## What it can do
 
-- **A calmer dashboard**: the main view keeps only who is working, how far along it is, whether you need to do anything, and the main buttons. PM chat, gauges, turns, log and report sit in tabs below, and a tab shows a small dot when something new arrives.
-- **"Tell the PM"**: a button beside the status line jumps straight to the PM chat so you can change direction.
-- **Rarely used switches moved into "⋯ More"**: motion, sound, volume and the HTML replay live there, so the top bar keeps only the main buttons.
-- **Better type**: Space Grotesk for English text, JetBrains Mono for numbers and code (fixed-width digits, so changing numbers don't wobble), Huninn kept for Chinese. All three are OFL fonts with their licenses bundled, and the PDF report uses the same set.
-- **A full visual pass**: a tighter palette, one set of radii and shadows, more space between sections, and a deeper, quieter starfield.
-- **Automatic alignment check**: add `#align` (or `#overlap-align=8`) to the URL to find blocks that are off by a few pixels.
-- Fix: the replay clock no longer shows a negative time at the start.
-- v0.12.1 fix: the pixel characters had a few semi-transparent square "glow" blocks behind them. On the dark background they looked like a dark box around the character, with an extra dark block between the legs (most visible on the octopus in the top left of the launcher, where it looked like a broken image). They are gone; the characters now have a soft glow instead.
-- v0.13.0: setting sub-agents now always splits the work. Every build turn is split into exactly that many parts that run at the same time (with 1 sub-agent, the main agent does a part too, so there are always 2 parts). If the AI doesn't write a split, SoCollab splits by the task list and fills any spare parts with a self-check, a test list, usage notes and edge cases. Each turn card now has a split table: who does each part, what it covers, which files it changed, how far along it is and how long it took, plus how many files were merged back and whether anything clashed.
-- v0.12.2: the AI's reply in each turn card is now shown as formatted Markdown (bold, headings, tables and code are easy to read). "Source" in the top right switches back to the raw text. Links the AI writes to files on your computer (like `C:/…/style.css:15`) show as a small "style.css:15" tag, with the full path on hover.
+- **AIs take turns until the work passes**: one plans and reviews, one builds, until the review approves. Claude Code, Codex and Gemini CLI can each take either seat.
+- **Sub-agents split the work**: if you set sub-agents, every build turn is split into exactly that many parts that run at the same time, then merged back. On screen, little copies pop out and fly back when they're done.
+- **PM chat**: ask the PM what's happening at any time, or have it pass a change of direction to the AI that's working. The PM can only look; it can't edit files.
+- **Specs and PRDs**: the PM asks detailed questions and writes a spec, or you feed it a PRD (Markdown, Word, PDF, PowerPoint, web page), and work starts once you confirm. The spec is saved as `SPEC.md` in the workspace and the PRD as `.collab/PRD.md`, and every turn reads them. Every requirement gets a fixed case ID: A01, A02…
+- **Browser dashboard**: see live who is working, how far along it is and whether you're needed. Every turn's output, the lines it changed and the split table are there.
+- **Stop, cool down, interject**: the red button stops at once; cool-down makes the AIs put their work down and wait for you; you can add an instruction mid-run.
+- **Automatic switch when quota runs out**: when one AI runs out, switch to another account of the same AI, or let another AI take over.
+- **Pick models, switch accounts**: choose a model for each AI (sub-agents automatically use one tier lower) and keep several accounts to switch between.
+- **Live website checks**: give a URL and after each build turn a real browser opens it, takes screenshots and notes errors. It only looks; it never changes anything.
+- **Close-out and new projects**: "✔ Close out" writes a handoff document and saves a formal PDF close-out report (made on your computer, never uploaded). After close-out, "+ New project" takes you back to the launcher with a fresh workspace (`workspace-2`, `workspace-3`…).
+- **English and Traditional Chinese**: 🌐 switches with one click and remembers your choice (in `~/.claude-codex-collab/settings.json`). English mode is fully English.
+- **Secret protection and a safety net**: work stays inside the workspace, protected files ask you first, and changed files are scanned for strings that look like keys.
 
-## v0.11.1 fixes
+> **A note on Gemini:** Gemini CLI needs a paid Google AI plan (for example Google AI Pro/Ultra or your company's Gemini Code Assist). Since June 18, 2026, Google moved free-tier and Google One users to Antigravity CLI, so those accounts may not work in Gemini CLI. `node collab.mjs doctor` reminds you.
 
-| Change | In plain words |
-|---|---|
-| **Sub-agents split off on screen** | When a main agent hands out work, its body pops off a smaller copy of itself, like a cell dividing, and the copy flies down to its slot. The layout slides open quickly to make room (no jump), with sound. When the sub-agent is done, the copy flies back into the main agent and the layout folds back. Where you are looking stays put during the animation; scroll or press a key and the page is yours again. |
-| **Close-out is a stamp now** | No more confetti. A stamp presses down and leaves a red "CLOSED / CASE CLOSED" mark with the date; the ink spreads a little, the screen gives a small shake and you hear a short thud. The mark stays in the top right, and the PDF report's cover carries the same stamp. All drawn by code, no images. |
-| **The bottom bar is no longer cut off** | In short windows (about 600–760 px tall) the stop bar gets thinner with smaller buttons so all of it fits. After a task ends, the grey "Ended" button that looked selected is gone; one line says "Task ended. Every AI is closed; no need to stop anything." |
+What changed in each version is in [CHANGELOG.en.md](CHANGELOG.en.md).
 
-## What was added in v0.11
-
-| Change | In plain words |
-|---|---|
-| **A more refined look** | A smaller set of colors, soft shadows and frosted glass on the cards, retuned spacing and animation speed, and less visual noise. The pixel octopus, cloud and star stay. |
-| **Better frames** | Every frame uses the same thin border with a faint gradient edge and the same corner radius. Each AI's card has its own light tint, and **only the AI that is working glows**, so you can see at a glance who is busy. |
-| **Starry sky with the Milky Way** | The launcher, the dashboard and the demo pages now sit on a starry sky with a Milky Way band, faint nebula, twinkling stars and the odd shooting star. It is all drawn by code (original, no image files), text stays readable and nothing is covered. With "Motion" off or "reduce motion" set in your system, it draws one still frame; in a background tab it stops to save power. |
-| **The dashboard updates instantly** | Before, the dashboard asked "anything new?" once a second, so AI output took about 0.5 s on average and up to about 1 s to show. Now SoCollab **pushes** new output the moment it arrives: about **0.03 s** on average and **0.06 s** for 95% of lines. Log files are written in batches, process checks share one scan, the dashboard redraws only the turns that changed, and a background tab updates at most once a second. The AI's own thinking time can't be removed; this cuts SoCollab's own waiting. Measure it yourself with `npm run bench`. |
-| **Easier to use** | Launcher: rounds, permissions, models, what to do when out of quota and the URL to test are now under "**Advanced settings**". When folded, one line shows what's set, and you can start without opening it. A sticky **start bar** at the bottom lists what's still missing (no goal yet, which AI isn't signed in) and takes you there with one click; Check-up and Save as template are smaller buttons with tooltips. Dashboard: a new "**what's happening now**" line, e.g. "Codex is building (round 2 of 3). Nothing needed from you"; when you're needed it says so with a "Go there" button. |
-
-| Measured (same machine, a fake AI writing 60 lines a second for 10 s) | Before | After |
-|---|---|---|
-| Average delay from AI output to screen | about 0.51 s | about 0.03 s |
-| 95% of lines within | about 0.96 s | about 0.06 s |
-| Slowest | about 1.07 s | about 0.09 s |
-| SoCollab's own stalls (event loop p99) | about 6 ms | about 6 ms |
-
-## v0.10 features
-
-| Feature | In plain words |
-|---|---|
-| **Cute sounds and a transmission sound** | When work or a message passes between the AIs (a hand-off, the PM passing on a request, your note, sub-agents being sent out), you hear a short beep-boop **transmission sound**. Sub-agents splitting off go "pop pop", coming back goes "gulp", a ticked task goes "ding", a PM reply goes "bip-boop", approval gets a little fanfare, and pause, stop and out-of-quota each have their own sound. All sounds are made live in the browser (Web Audio): no sound files, and all original. The **🔊 Sound** switch and volume slider at the top right are saved like the language. Browsers only allow sound after you click the page once; the demo's own replay stays silent until you press play or "Restart"; and in a background tab only the important sounds play (approved, waiting for you, stopped, error). |
-| **Neat type** | Every screen uses one set of font sizes and line heights, with the same heading weights. Counters, times and percentages use **same-width digits**, so they don't wobble as they change. The dashboard header is tidied into two rows: actions on the left; language, motion and sound on the right. Checked in English and Chinese, on desktop and phone: no squeezed text, no half-cut words, no odd line breaks. |
-| **Nothing covered** | Pop-up notices now sit **inside the bottom stop bar** instead of over the content, and the page leaves room for that bar, so the very bottom is always visible. In English the round gauges use smaller text that stays inside the ring; the close-out stamp is see-through and shorter. Launcher dropdowns never cut their text off. |
-| **Overlap check (for developers)** | Add `#overlap` to the address (e.g. `…/en.html#overlap`, or `#overlap=33` to wait for the replay to finish). The page scrolls itself top to bottom and lists any text, button or field covered by something else, plus cut-off text (dropdowns included), in a box at the bottom left. It never runs otherwise and sends nothing anywhere. |
-
-## Added in v0.9
-
-| Feature | In plain words |
-|---|---|
-| **English mode is all English** | In English, the screens, terminal messages, errors, the health check, the PDF report, the PM chat, the built-in rules (`RULES.md`), the protection list (`PROTECT.txt`), hand-off files and the instructions given to the AIs are **written in English to begin with**, not half-translated. Templates have English versions too. Only what you type yourself (goal, PRD, project instructions) stays in your language. An automated check (`npm run test:english`) does a whole run in English and scans the terminal, files, PDF and screens; a single Chinese character fails it. |
-| **Rules switch language** | When you switch to English, `RULES.md` and `PROTECT.txt` are replaced with the English versions if they are still the built-in Chinese ones. **Files you edited are never overwritten**; the terminal tells you it kept your version, and you can delete the file and start again to get the built-in English one. |
-| **Animated dashboard gauges** | A new row of live gauges: an overall progress ring (the inner ring is rounds), a mini ring for each requirement (A01…), usage and live-activity bars for each AI (sub-agents as small squares), counters for turns, rounds, working time, files changed, lines changed and checks passed (they count up), a live activity sparkline, and a phase timeline (rules → plan → build → review → done) with a moving marker. Animation uses only transform and opacity, and stops when you turn Motion off or your system asks for reduced motion. |
-| **Layout pass** | The header, character cards, PM chat, task list, notifications and the bottom button bar were rearranged: consistent spacing and nothing overlapping. On phones the cards are smaller, the toolbar scrolls sideways, and notifications don't cover content. |
-| **The screen stays still** | When a new turn, banner or list item appears, the part you are reading stays where it is. AI output and the PM chat only follow new lines while you are at the bottom; if you scroll up to read, they stay put and a "↓ New messages" button appears. Gauges have fixed sizes, so updates don't push the content below. |
-| **Demo in both languages** | [Chinese demo](https://ericchung24.github.io/socollab/), [English demo](https://ericchung24.github.io/socollab/en.html) (recorded from a whole run in English); 🌐 jumps to the other one. There is also a [launcher preview](https://ericchung24.github.io/socollab/launcher.html) to see the launcher before installing (Start doesn't really run anything there). |
-
-## v0.8.1 fixes
-
-| What changed | In plain words |
-|---|---|
-| **Replay follows the clock** | Before, a replay started with the task list already fully checked, and the PM's close-out note and the "out of quota" banner already showing. Now they appear when they actually happened: the list shows up when the planning turn hands it over, and items get checked when the review checks them. |
-| **English interface filled in** | Chinese left in English mode is now translated: the round counter in the middle, the analysis sentences, chart labels, the hint text inside input boxes, and the note status. |
-| **A failing button no longer closes everything** | Before, if a button's handler failed on the dashboard or launcher, the whole program closed (and the working AIs stopped with it). Now it just returns an error message and the run carries on. The dashboard also only accepts 127.0.0.1 or localhost in the address (unless you use `--lan`). |
-| **Launcher port** | `node collab.mjs ui --port 8000` (it still picks another port if that one is taken). |
-
-## What's new in this version (v0.8)
-
-| Feature | In plain words |
-|---|---|
-| **Gemini joins** | Besides Claude Code and Codex, you can now use Google's **Gemini CLI**. All three AIs can plan/review or build, and all can split into sub-agents. When one runs out of quota, whichever of the other two still has quota takes over (the PM too). Gemini's character is an original **purple little star** drawn for this project (not Google's logo). Install checks, sign-in, multiple accounts, model choice, stop and cool-down work the same as for the other two. Options: `--lead gemini`, `--coder gemini`, `--gemini-workers 2`, `--gemini-model`, `--gemini-account`. |
-| **English interface** | The launcher and dashboard have a **🌐 English / 🌐 繁中** switch at the top right. Your choice is saved (in `~/.claude-codex-collab/settings.json`) and used next time. In English, terminal messages, the health check and the PDF close-out report are in English too, and the AIs and the PM are asked to reply in English. Option: `--lang en` or `--lang zh`. (From v0.9 English mode is entirely English; see above.) |
-| **More models** | The model lists now include more mainstream models (14 Claude, 7 Codex, 14 Gemini), and you can also type a full model name. Sub-agents still use one tier lower than their main agent automatically. Run `node collab.mjs models` to see the list. |
-| **Old branding removed** | The leftover "Claude × Codex" label at the top left, in the PDF and in the docs is gone; it's all SoCollab now. |
-
-> **Note on Gemini:** Gemini CLI needs a paid Google AI plan (for example Google AI Pro / Ultra, or your company's Gemini Code Assist). From June 18, 2026, Google moved free-tier and Google One users to Antigravity CLI, so those accounts may not work in Gemini CLI. `node collab.mjs doctor` reminds you.
-
-## v0.7 additions
-
-| Feature | In plain words |
-|---|---|
-| **Renamed to SoCollab** | The launcher, the dashboard's top-left corner, the tab icon and the PDF cover all use the SoCollab logo (a white-text version on the dark screens). The GitHub project is renamed `socollab`, and the demo page moves to `ericchung24.github.io/socollab`. |
-| **Pick the main agents, then split each one** | On the launcher, "Main agents" picks who plans and reviews and who writes the code (Claude + Codex, swapped, two Claudes, two Codex). In the "Sub-agents" area each main agent has its own ＋／− counter: how many little octopuses Claude splits into and how many little clouds Codex splits into, 0–6 each, 8 in total at most. Sub-agents use a model **one tier lower** than their own main agent. On screen they pop out of their own AI and fly back into it when done. Command line: `--claude-workers 2 --codex-workers 1`. |
-| **Different options, different buttons** | If you only use Claude, only Claude's models, sub-agents and accounts appear; with both, both appear. Sub-agent models appear only once you add sub-agents. The PRD area opens fully only in "spec" mode. The browser-check note appears only once you enter a URL to test. Things slide and fade in and out. |
-| **Mock mode removed** | The screens and the docs no longer have a "mock" option; pressing Start always runs for real. The demo page is a recording of a demo run. |
-| **Formal PDF close-out report** | "⬇ Download report (PDF)" produces a close-out report in a practical business format: cover, document control (revision history, review and approval, distribution), table of contents, executive summary, scope and objectives, **requirements traceability matrix**, development process and timeline (charts), deliverables and changes, testing and verification, information security, risks and open items, resource usage, recommendations, and a close-out sign-off block. Appendices hold the spec, the PRD and a glossary. It is in Traditional Chinese with the font embedded, page headers and footers, and "page X of Y". **It is generated entirely on your computer and never uploaded.** A copy is also saved automatically to `.collab/reports/` when a run ends. The original HTML replay report is still there (the "HTML replay" button). |
-| **Requirement case IDs A01, A02…** | Every requirement has a fixed case ID. The spec, the PRD summary, the task list, the sub-agent split, review comments, the PM's explanations and the PDF traceability table all use the same number. IDs never get renumbered; new requirements continue after the last one (A07, A08…). Tell the PM "make A03 blue" and it knows which item you mean. The dashboard's task list shows the IDs and animates as items get checked off. |
-| **Start a new project after close-out** | After you close a project, the dashboard shows "＋ New project". For a run started from the launcher, it takes you back to the launcher with a cleared form and a fresh workspace folder (`workspace-2`, `workspace-3`…). The previous project's history and reports stay in its own folder. |
-| **More motion** | Launcher: controls slide in and out with your choices, the sub-agent counter rolls, each added sub-agent pops out as a mini clone, the main-agent character changes to whoever you picked, skeleton placeholders while loading, button ripples. Dashboard: task items slide in one by one and bounce when checked, cards catch a glare that follows the mouse, frost creeps in at the edges while cooling down, a red ring glows on stop, confetti plus a "CASE CLOSED" stamp at close-out. Only transform and opacity are animated (smooth, no jank). It switches off automatically when your system asks for reduced motion, and you can turn it off any time at the top right. |
-| **Huninn font (粉圓體)** | The interface font is jf open Huninn (粉圓), bundled in `fonts/` so no internet is needed; code and logs stay monospaced. The PDF uses Huninn too, and characters Huninn lacks fall back to a Chinese font on your computer. |
-
-Motion references (only ideas, rhythm and easing curves were borrowed; all code and animation is hand-written CSS / JavaScript, no one else's assets are used, and no Lottie or Rive player was added):
-
-| Reference | Where it shows up |
-|---|---|
-| [60fps.design](https://60fps.design) | Small feedback: the counter rolling up and down, a press that shrinks slightly, hover lift |
-| [Ripplix](https://ripplix.com) | Button ripples, the shimmer on loading skeletons, toasts sliding in and out |
-| [Design Spells](https://designspells.com) | Little details that make you smile: a mini clone popping out when you add a sub-agent, the character hopping when the main agent changes, the close-out stamp, the mouse-following glare on cards |
-| [Motion Reference (takayustudio)](https://motion-reference.takayustudio.jp) | The one-after-another rhythm (each item offset by 40–90 ms), entrances slower than exits |
-| [Zajno Motion](https://motion.zajno.com) | Curves: a slightly overshooting spring for entrances, a crisp accelerating curve for exits |
-| [LottieFiles](https://lottiefiles.com), [Rive](https://rive.app/marketplace) | Not used: no one else's animation files and no player for them (each license would need checking, and the files are large) |
-
-What was studied this time were these sites' category pages and principle write-ups (for example Zajno on easing, staggering and follow-through). No single work was copied.
-
-## What v0.6 added
-
-| Feature | In plain words |
-|---|---|
-| **Feed it a PRD** | The launcher has a "📄 PRD" box: paste the content, pick a file or drag one in (Markdown, text, Word `.docx`, PDF, PowerPoint `.pptx`, web pages). Files are turned into text on your computer only and are not uploaded anywhere. With a PRD, spec mode turns on automatically: the PM reads it all, writes a spec and a task list, and only asks about what the PRD leaves unclear or contradicts. Work starts only after you confirm and press "▶ Build from the spec". The PRD is saved as `.collab/PRD.md`, and every later turn can see it (where it differs from the spec, the spec wins). Command line: `node collab.mjs --prd requirements.docx`; with no goal given, the PRD's title is used. |
-| **Formatted Markdown** | "📄 Documents" at the dashboard's top right shows the PRD, spec, project instructions, imported material, collaboration rules, handover doc and handover log in formatted form (headings, lists, checklists, tables, code, quotes, Mermaid flowcharts), with one click to switch to the raw text or copy it. The PM's answers, the spec preview and milestone summaries use the same renderer. Code in documents never runs, and links only accept http, https and mailto. |
-| **Pixel-art characters** | The orange octopus and the little cloud were redrawn as original pixel art (not official logos): square cells, a handful of colors; legs paddle, the cloud breathes, both blink, and they sleep with eyes closed while cooling down. Splitting, transforming, flying back and particles all became step-by-step pixel animations too. |
-| **Stop and cool-down really stop** | When you press stop or cool-down, the programs the AI started on its own (for example codex.exe or the command it was running) are closed too, so the screen doesn't hang at "in progress". |
-
-## What v0.5 added
-
-| Feature | In plain words |
-|---|---|
-| **PM chat** | There's a PM on the right of the dashboard. Ask it "what's happening now" at any time and it answers in plain words. Say "make the title blue" and it passes that on to the AI that's working. Say "stop now, change direction" and it interrupts the current turn and restarts it. The PM can only look, never edit files. If the PM's AI runs out of quota, the other AI takes over as PM. |
-| **Spec mode** | Choose "📝 Spec" as the way of working: the PM asks detailed questions over a few rounds (each with options and a default, or type your own), and a draft spec grows on the right in real time; you can edit it directly. When you're happy, press **▶ Build from the spec**. It's saved as `SPEC.md` in the workspace and every later turn follows it; the same folder reuses it next time. |
-| **Task list** | Planning produces a `- [ ]` task list, and review checks items off. The dashboard shows a progress bar. |
-| **Milestones and close-out** | Each time review passes, the PM explains in plain words: what was done, what features exist, how to try them, known limits, suggested next steps. If you're happy, press **✔ Close out** (writes a handover doc `.collab/HANDOFF.md`, saves the report, retires the sub-agents). To add more, type in the box and press "Keep going". To add more after close-out: `node collab.mjs --resume -w folder "new request"`. |
-| **Sub-agents (clones)** | Pick 2–4 "sub-agents": the manager splits this round's work into independent parts, the engineer splits into mini clones, each works on its own copy of the folder at the same time, and when done the changed files go back into the original (if two clones changed the same file, the first one in wins and it's noted for the reviewer). Clones use a model **one tier lower** than the main agent. On screen they pop out of the character and fly back into it when done. |
-| **Model picker** | Claude and Codex each have dropdowns for the main-agent and sub-agent models; sub-agents default to one tier lower. Each workspace folder remembers your choice. `node collab.mjs models` lists what's available. |
-| **Automatic switch when out of quota** | When one runs out of quota, a prompt lets you choose "switch to another account of the same AI", "let the other AI take over" or "wait for it to recover"; tick "switch automatically" to stop being asked. Once it recovers you can switch back with one click. |
-| **Testing a live website** | Fill in "URL to test" (or `index.html`). After each build, a real browser opens it: takes a screenshot, records errors and hands them to the reviewer. It only looks: no form filling, no sign-in. The first time needs `node collab.mjs browser install` (it asks you first). |
-| **Report charts** | The report and dashboard have charts for the time each turn took, lines changed, and how much each AI did. |
-| **Choose a workspace folder** | The launcher can browse and pick folders. |
-| **Project instructions, imported specs or flowcharts** | The launcher's "Project instructions" is saved as `.collab/PROJECT.md` and every turn reads it. You can also paste or pick Markdown or Mermaid flowchart files; Word, PDF and PowerPoint can be picked directly too. |
-| **12 templates** | New project, small tool, study-notes cleanup, brand website, API, bug fix, refactor, add tests, write a README, data cleanup, website testing, a small practice page. |
-| **Built-in collaboration rules** | RULES.md defaults to today's common good practice: write the plan and acceptance criteria first, change in small steps, verify every step, reviewers only send back concrete problems, don't quietly change tests, don't widen the scope. |
-| **Built-in secret protection** | The rules already say "no hard-coded keys, use environment variables, never commit `.env`". `.env`, private keys and cloud account settings always count as protected files. Files changed on each turn are scanned for strings that look like keys, and if one is found it stops and asks you. Keys appearing on screen, in the log or in reports are masked. |
-| **Full permissions by default** | Both AIs don't stop to ask by default (they can edit files and run commands). The dropdown can switch to more conservative settings. The safety net is always there: work only inside the workspace, protected files, mass deletions, emergency stop. |
-| **Cool-down (pause)** | Press "🧊 Cool down": both AIs drop what they're doing right away and wait for you to press "Continue"; the turn that was interrupted restarts from the beginning. |
-| **Look** | A holographic-glass dashboard whose particle effects change with the phase (see "Look and motion" below). |
-
-There are also three safety designs:
+A few designs that matter:
 
 - **Dashboard**: one page in your browser shows everything. The left and right cards are Claude and Codex; the one that's working lights up, the arrow in the middle points to whose turn it is and shows the round. Below is a timeline of every turn; open one to see that turn's full output and which files it changed (green = added, yellow = modified, red = deleted).
 - **Emergency stop**: the big red button at the bottom of the dashboard. Press it and both AIs are shut down immediately.
@@ -676,7 +626,7 @@ After you edit it, both AIs reread and confirm it before their next turn. If eit
 | `--no-dashboard` | No dashboard at all, terminal only |
 | `--lan` | Let phones on the same Wi-Fi see the dashboard (read the risks below first) |
 | `doctor` | Health check, no run: `node collab.mjs doctor` (add `-w folder` to check that folder too) |
-| `ui` | Open the launcher: `node collab.mjs ui` |
+| `ui` | Open the launcher: `node collab.mjs ui` (`--port 8000` picks the port) |
 | `account` | Manage accounts: `node collab.mjs account` (see "Switching accounts" above) |
 | `models` | List available models: `node collab.mjs models` |
 | `browser install` | Install the browser used for website testing (asks you first): `node collab.mjs browser install` |
@@ -755,6 +705,8 @@ socollab\
 ├─ docs\index.html         The same demo, for GitHub Pages (docs\report.pdf is a sample PDF report)
 ├─ scripts\build-pages.mjs Regenerates docs\ (runs a demo run and takes its report and PDF)
 ├─ scripts\test-stop.mjs   Tests that "stop" really closes the whole process tree
+├─ scripts\contrib-octopus.mjs  Draws the octopus animation at the top of the README (.github\workflows\octopus.yml runs it daily)
+├─ CHANGELOG.md            What changed in each version (Chinese; CHANGELOG.en.md is English)
 ├─ CONTRIBUTING.md         How to contribute (Chinese; CONTRIBUTING.en.md is English)
 ├─ CODE_OF_CONDUCT.md      Code of conduct
 ├─ LICENSE                 MIT license
