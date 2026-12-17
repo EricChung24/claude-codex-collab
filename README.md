@@ -9,13 +9,128 @@
 
 <p align="center"><b>SoCollab：讓 Claude Code、Codex 和 Gemini 一起把事情做完</b><br>
 一個終端機 AI 協作工具：一位規劃審查、一位動手寫，做到驗收通過為止。介面有繁體中文和英文。<br>
-<a href="https://ericchung24.github.io/socollab/">線上展示</a> ・ <a href="#歡迎一起開發">歡迎一起開發</a> ・ <a href="LICENSE">MIT 授權</a></p>
+<a href="#如何使用快速開始">如何使用</a> ・ <a href="https://ericchung24.github.io/socollab/">線上展示</a> ・ <a href="#歡迎一起開發">歡迎一起開發</a> ・ <a href="LICENSE">MIT 授權</a></p>
 
 # SoCollab
 
 一個指令，讓 **Claude Code**、**OpenAI Codex**、**Google Gemini CLI** 這幾個終端機 AI 一起完成同一個目標，並且用**瀏覽器儀表板**即時看兩位在做什麼。
 
 **先看畫面：** [線上展示](https://ericchung24.github.io/socollab/)（重播一次示範任務的真實紀錄，不用安裝，手機也能看；右上角可以下載範例 PDF 結案報告）
+
+## 如何使用（快速開始）
+
+先選你的電腦，照著做就能開始。兩邊都**不用 `npm install`**，這個專案沒有任何相依套件。
+
+- [Mac：第一次安裝](#mac-快速開始)
+- [Windows：第一次安裝](#windows-快速開始)
+- 裝好之後怎麼用：看 [開始用](#開始用)
+
+<a id="mac-快速開始"></a>
+### Mac：第一次安裝（7 步）
+
+> 全部在「終端機」App 裡做：按 ⌘ 空白鍵，搜尋 **Terminal**，按 Enter 打開。**不要用 sudo 跑任何一步。**
+
+**1. 裝 Node.js（20 版以上）**
+
+到 https://nodejs.org 下載 **LTS** 版（`.pkg` 檔），雙擊照畫面安裝。裝好後在終端機打：
+
+```bash
+node --version
+```
+
+看到 `v20` 或更大的數字就對了。
+
+**2. 裝 AI 的終端機工具**
+
+```bash
+npm i -g @anthropic-ai/claude-code
+npm i -g @openai/codex
+npm i -g @google/gemini-cli   # 想用 Gemini 才要裝
+```
+
+如果出現 `EACCES` 權限錯誤，改用官方的裝法（第二行需要先有 [Homebrew](https://brew.sh)）：
+
+```bash
+curl -fsSL https://claude.ai/install.sh | bash
+brew install --cask codex
+```
+
+**3. 把終端機整個關掉再打開**
+
+按 **⌘Q**（不是只關視窗），再重新打開終端機，這樣才抓得到剛裝好的工具。
+
+**4. 下載 SoCollab**
+
+```bash
+cd ~
+git clone https://github.com/EricChung24/socollab.git
+cd socollab
+```
+
+> 第一次打 `git` 時，Mac 可能會跳出「需要安裝命令列開發者工具」，按 **安裝**，裝完再打一次上面的指令。
+>
+> 不想用 git 也可以：在 [GitHub 頁面](https://github.com/EricChung24/socollab) 按綠色的 **Code → Download ZIP**，到「下載」雙擊解壓縮，然後打 `cd ~/Downloads/socollab-main`。
+
+**5. 健檢**
+
+```bash
+node collab.mjs doctor
+```
+
+每一項會打 ✔、⚠ 或 ✖，✖ 下面會寫「→ 怎麼修」。全部 ✔ 就可以往下走。健檢不會呼叫 AI，不花額度。
+
+**6. 登入 AI 帳號（各做一次就好）**
+
+```bash
+claude
+```
+
+照畫面在瀏覽器登入 Claude，看到對話畫面後輸入 `/exit` 離開。
+
+```bash
+codex login
+```
+
+選 **Sign in with ChatGPT**，在瀏覽器登入。想用 Gemini 就打 `gemini`，選 **Sign in with Google**，登入後輸入 `/quit`。
+
+> 也可以跳過這一步，等一下在啟動頁的「帳號」區按「登入」，它會幫你開一個終端機視窗。
+
+**7. 打開啟動頁，開始用**
+
+```bash
+node collab.mjs ui
+```
+
+瀏覽器會自動打開啟動頁。寫下你要做什麼、選好 AI 和子代理，按「開始」就好。
+
+**之後每次要用**，打開終端機打這兩行：
+
+```bash
+cd ~/socollab
+node collab.mjs ui
+```
+
+想更新到最新版：在 `socollab` 資料夾裡打 `git pull`。卡住的話看下面的 [Mac 怎麼裝](#mac-怎麼裝) 和 [常見問題](#常見問題)。
+
+<a id="windows-快速開始"></a>
+### Windows：第一次安裝（6 步）
+
+> 打開「開始」→ 搜尋 **PowerShell** → 開啟。每一步更詳細的說明在下面的 [第一次安裝（Windows PowerShell）](#windows-詳細安裝)。
+
+1. **裝 Node.js 20 版以上**：`winget install OpenJS.NodeJS.LTS`（或到 https://nodejs.org 下載），裝好後關掉 PowerShell 再重開。
+2. **裝 AI 工具**：
+   ```powershell
+   npm i -g @anthropic-ai/claude-code
+   npm i -g @openai/codex
+   npm i -g @google/gemini-cli   # 想用 Gemini 才要裝
+   ```
+   出現「已停用指令碼執行」就把 `npm` 換成 `npm.cmd`。
+3. **登入**：打 `claude`（登入後輸入 `/exit`），再打 `codex login`。
+4. **下載 SoCollab**：在 [GitHub 頁面](https://github.com/EricChung24/socollab) 按 **Code → Download ZIP** 並解壓縮，或 `git clone https://github.com/EricChung24/socollab.git`，然後 `cd` 進資料夾。
+5. **健檢**：`node collab.mjs doctor`，全部 ✔ 就好。
+6. **開始用**：雙擊資料夾裡的 **`start-collab.cmd`**，或打 `node collab.mjs ui`。
+
+---
 
 ## 它怎麼運作（比喻）
 
@@ -38,7 +153,7 @@
 
 **角色長相跟著 AI 走，不跟著職位走**：哪個位置用 Claude，那裡就是**橘色小章魚**；用 Codex 就是**小雲朵**，用 Gemini 就是**紫色小星星**（都是自己畫的原創角色）。所以有時會出現兩隻小章魚或兩朵小雲，畫面上會標 1號、2號，左邊永遠是「規劃・審查」，右邊永遠是「實作」。某一位沒額度、換另一個 AI 接手時，那個位置的角色會轉一圈「噗」地變身。
 
-## 這一版多了什麼（v0.12）
+## 這一版多了什麼（v0.13）
 
 - **儀表板不再擠**：主畫面只留「現在誰在做、做到哪、要不要你處理、主要按鈕」。PM 對話、儀表、每一棒、紀錄、報告收進下方分頁，有新東西時分頁上會亮一個小點。
 - **「跟 PM 說」**：現況那一行旁邊有按鈕，一按就跳到 PM 對話框，直接打字就能改方向。
@@ -187,6 +302,8 @@
 
 ---
 
+<a id="windows-詳細安裝"></a>
+
 ## 第一次安裝（Windows PowerShell）
 
 > 打開「開始」→ 搜尋 **PowerShell** → 開啟。提示字元前面有 `PS` 就對了。
@@ -271,24 +388,7 @@ node collab.mjs doctor
 
 > 打開「終端機」（Terminal，在「應用程式 → 工具程式」裡，或按 ⌘ 空白鍵搜尋 Terminal）。
 
-1. 裝 Node.js 20 版以上：到 https://nodejs.org 下載 LTS 版安裝（有 Homebrew 的話也可以 `brew install node`）。
-2. 裝 AI 工具：
-
-   ```bash
-   npm i -g @anthropic-ai/claude-code
-   npm i -g @openai/codex
-   npm i -g @google/gemini-cli   # 想用 Gemini 才要裝（也可以 brew install gemini-cli）
-   ```
-
-   如果 npm 出現 `EACCES` 權限錯誤，改用這兩個官方裝法：
-
-   ```bash
-   curl -fsSL https://claude.ai/install.sh | bash
-   brew install --cask codex
-   ```
-
-3. **把終端機整個關掉（⌘Q）再打開**，然後解壓縮這個專案、`cd` 進去，跑 `node collab.mjs doctor`。
-4. 打開啟動頁：`node collab.mjs ui`。在「帳號」那裡按「登入」，會跳出一個終端機視窗，照畫面在瀏覽器登入。
+完整的第一次安裝步驟在最上面的 [Mac：第一次安裝](#mac-快速開始)。這裡是卡住時的補充。
 
 只要 `claude`、`codex` 有裝好，就算它們不在 PATH 裡（例如用 nvm、fnm、Volta、Homebrew、官方安裝程式裝的），這個程式也會自己去這些常見位置找：`/opt/homebrew/bin`、`/usr/local/bin`、`~/.local/bin`、`~/.claude/local`、npm 的全域資料夾、`~/.nvm`、`~/.volta/bin`、fnm 的資料夾，還有正在用的那個 Node 旁邊。都找不到的話，可以直接告訴它完整路徑：
 
