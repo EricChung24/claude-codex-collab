@@ -88,8 +88,9 @@ function demoWeeks() {
   return groupWeeks(days);
 }
 
+let SOURCE = "graphql";
 async function loadWeeks() {
-  if (DEMO) return demoWeeks();
+  if (DEMO) { SOURCE = "demo"; return demoWeeks(); }
   const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN;
   if (token) {
     try {
@@ -98,6 +99,7 @@ async function loadWeeks() {
       console.warn(`GraphQL 讀不到（${e.message}），改讀公開頁面`);
     }
   }
+  SOURCE = "html";
   return fromHTML(USER);
 }
 
@@ -122,115 +124,179 @@ function planRoute(cells, start) {
 }
 
 // ---------- 畫 ----------
-const CELL = 11;
+// 版面：左邊留星期、上面留標題和月份；格子圓角；小章魚放大 1.5 倍（像素仍然對齊）
+const CELL = 12;
 const GAP = 3;
 const PITCH = CELL + GAP;
-const PAD_X = 16;
-const PAD_Y = 18;
-const OCTO = 24; // 小章魚 24×24（一個像素 = 1）
+const LEFT = 36;
+const TOP = 46;
+const RIGHT = 20;
+const BOTTOM = 18;
+const S = 1.5; // 小章魚一個像素 = 1.5px（在高解析度螢幕上剛好 3 個實體像素）
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 const THEMES = {
-  light: { empty: "#ebe8f3", lv: ["#ebe8f3", "#cfc6f5", "#a491f0", "#7058df", "#4528a8"], bite: "#ffb26b" },
-  dark: { empty: "#1d1a33", lv: ["#1d1a33", "#30285f", "#4c3aa6", "#7c63f0", "#b9a8ff"], bite: "#ff8a3d" },
+  light: {
+    bg: ["#fdfcff", "#f4f1fd"], border: "#e4def6", title: "#2a2350", text: "#7a7398", accent: "#e8622a",
+    empty: "#eeebf7", lv: [null, "#d8cffd", "#b19ff8", "#8466ee", "#5a37d0"],
+    bite: "#ffb26b", spark: "#ff8a3d", bubble: "#b6a6ff", shadow: "rgba(60,40,120,.16)", stars: false,
+  },
+  dark: {
+    bg: ["#100d22", "#191433"], border: "#2b2552", title: "#efebff", text: "#8d86b5", accent: "#ff9a52",
+    empty: "#211c3d", lv: [null, "#3a2d7c", "#5a45c6", "#8a6bff", "#c7b8ff"],
+    bite: "#ffb26b", spark: "#ffcf8a", bubble: "#7f6cff", shadow: "rgba(0,0,0,.45)", stars: true,
+  },
 };
+
+const r2 = (n) => Math.round(n * 100) / 100;
 
 function render(weeks, theme) {
   const T = THEMES[theme];
-  const W = PAD_X * 2 + weeks.length * PITCH - GAP;
-  const H = PAD_Y * 2 + 7 * PITCH - GAP;
+  const gridW = weeks.length * PITCH - GAP;
+  const W = LEFT + gridW + RIGHT;
+  const H = TOP + 7 * PITCH - GAP + BOTTOM;
   const cells = [];
-  weeks.forEach((w, wx) => {
-    for (const d of w) {
-      cells.push({ x: wx, y: d.day, level: d.level, date: d.date });
-    }
-  });
+  weeks.forEach((w, wx) => { for (const d of w) cells.push({ x: wx, y: d.day, level: d.level, count: d.count, date: d.date }); });
   const food = cells.filter((c) => c.level > 0);
 
-  // 路線：從格子左邊外面出發，吃完往右邊外面走掉
-  const start = { x: -3, y: 3 };
+  // 路線：從左邊外面出發，每次吃最近的格子，吃完往右邊外面走掉
+  const start = { x: -4, y: 3 };
   let route = planRoute(food, start);
-  if (!route.length) {
-    // 這一年沒有提交：小章魚就沿著中間散步過去
-    route = weeks.map((_, wx) => ({ x: wx, y: 3, level: 0, walk: true }));
-  }
-  const exit = { x: weeks.length + 3, y: route.at(-1).y, exit: true };
+  if (!route.length) route = weeks.map((_, wx) => ({ x: wx, y: 3, walk: true }));
+  const exit = { x: weeks.length + 4, y: route.at(-1).y, exit: true };
   const stops = [start, ...route, exit];
 
-  // 時間：每走一格 0.11 秒，吃一口停 0.06 秒；整段太長就等比縮短
-  let t = 0.6;
+  // 時間：每走一格 0.12 秒，吃一口停 0.1 秒；太長就等比縮短
+  let t = 0.5;
   const times = [0];
   for (let i = 1; i < stops.length; i++) {
     const a = stops[i - 1];
     const b = stops[i];
-    const dist = Math.hypot(b.x - a.x, b.y - a.y);
-    t += dist * 0.11 + (b.exit || b.walk ? 0 : 0.06);
+    t += Math.hypot(b.x - a.x, b.y - a.y) * 0.12 + (b.exit || b.walk ? 0 : 0.1);
     times.push(t);
   }
-  const MAX_MOVE = 48;
-  const scale = t > MAX_MOVE ? MAX_MOVE / t : 1;
-  for (let i = 0; i < times.length; i++) times[i] *= scale;
-  const HOLD = 2.2; // 吃完、整片空了以後停一下再重來
-  const TOTAL = +(times.at(-1) + HOLD).toFixed(2);
-  const pct = (s) => +((s / TOTAL) * 100).toFixed(3);
+  const MAX_MOVE = 50;
+  const k = t > MAX_MOVE ? MAX_MOVE / t : 1;
+  for (let i = 0; i < times.length; i++) times[i] *= k;
+  const moveEnd = times.at(-1);
+  const REFILL = 0.4; // 走掉以後，格子從左到右像波浪一樣長回來
+  const WAVE = weeks.length * 0.025 + 0.6;
+  const TOTAL = r2(moveEnd + REFILL + WAVE + 0.8);
+  const pct = (s) => Math.min(100, Math.max(0, Math.round((s / TOTAL) * 10000) / 100));
 
-  const cx = (x) => PAD_X + x * PITCH + CELL / 2;
-  const cy = (y) => PAD_Y + y * PITCH + CELL / 2;
-  // 小章魚頭的中心大約在 (12, 10)，讓嘴巴對準格子中心
-  const ox = (x) => +(cx(x) - 12).toFixed(1);
-  const oy = (y) => +(cy(y) - 11).toFixed(1);
+  const gx = (x) => LEFT + x * PITCH;
+  const gy = (y) => TOP + y * PITCH;
+  // 嘴巴（像素 12, 12.5）對準格子中心
+  const ox = (x) => r2(gx(x) + CELL / 2 - 12 * S);
+  const oy = (y) => r2(gy(y) + CELL / 2 - 12.5 * S);
 
-  // 每一格自己的動畫：吃到之前有顏色，吃到那一下閃一下橘色，然後變空
   const eatAt = new Map();
   route.forEach((c, i) => { if (!c.walk) eatAt.set(`${c.x},${c.y}`, times[i + 1]); });
 
+  // ---- 底層：空格子 ----
+  let base = "";
+  for (const c of cells) base += `<rect x="${gx(c.x)}" y="${gy(c.y)}" width="${CELL}" height="${CELL}" rx="3"/>`;
+
+  // ---- 有提交的格子：吃到時彈一下、變橘、縮掉，冒出小火花；最後波浪長回來 ----
   let css = "";
-  let rects = "";
-  let k = 0;
+  let foodSvg = "";
+  let sparks = "";
+  let n = 0;
   for (const c of cells) {
-    const x = PAD_X + c.x * PITCH;
-    const y = PAD_Y + c.y * PITCH;
+    if (c.level === 0) continue;
+    const x = gx(c.x);
+    const y = gy(c.y);
     const when = eatAt.get(`${c.x},${c.y}`);
+    const fill = T.lv[c.level];
     if (when == null) {
-      rects += `<rect x="${x}" y="${y}" width="${CELL}" height="${CELL}" rx="2" fill="${T.lv[c.level]}"/>`;
+      foodSvg += `<rect x="${x}" y="${y}" width="${CELL}" height="${CELL}" rx="3" fill="${fill}"/>`;
       continue;
     }
-    const name = `c${k++}`;
-    const p = pct(when);
-    const p2 = Math.min(pct(when + 0.18), 99.9);
-    css += `@keyframes ${name}{0%,${p}%{fill:${T.lv[c.level]}}${(p + 0.01).toFixed(3)}%{fill:${T.bite}}${p2}%,100%{fill:${T.empty}}}.${name}{animation:${name} ${TOTAL}s linear infinite}`;
-    rects += `<rect class="${name}" x="${x}" y="${y}" width="${CELL}" height="${CELL}" rx="2" fill="${T.lv[c.level]}"/>`;
+    const id = (n++).toString(36);
+    const back = moveEnd + REFILL + c.x * 0.025;
+    // 吃到：彈大一下再縮掉；波浪到這一欄時長回來（顏色不變，橘色交給火花）
+    css += `@keyframes f${id}{0%,${pct(when)}%{transform:none}${pct(when + 0.07)}%{transform:scale(1.35)}${pct(when + 0.3)}%,${pct(back)}%{transform:scale(0)}${pct(back + 0.22)}%{transform:scale(1.15)}${pct(back + 0.4)}%,to{transform:none}}`;
+    foodSvg += `<rect class="f" style="animation-name:f${id}" x="${x}" y="${y}" width="${CELL}" height="${CELL}" rx="3" fill="${fill}"/>`;
+    // 火花：四個小方塊，大家共用同一段動畫，只差開始的時間
+    sparks += `<path class="sp" style="animation-delay:${r2(when)}s" d="M${x + 5} ${y - 3}h2v3h-2zm0 15h2v3h-2zm-8-8h3v2h-3zm15 0h3v2h-3z"/>`;
   }
 
-  // 小章魚的路線：每一站一個關鍵影格
+  // ---- 小章魚的路線（每段走得有快有慢，比較像在游）----
   let move = "@keyframes go{";
   stops.forEach((s, i) => {
-    move += `${pct(times[i])}%{transform:translate(${ox(s.x)}px,${oy(s.y)}px)}`;
+    move += `${pct(times[i])}%{transform:translate(${ox(s.x)}px,${oy(s.y)}px);animation-timing-function:cubic-bezier(.45,0,.3,1)}`;
   });
   move += `100%{transform:translate(${ox(exit.x)}px,${oy(exit.y)}px)}}`;
-  // 走到右邊外面停住，下一輪從左邊外面出發（兩邊都在畫面外，看不到跳回去）
 
+  // ---- 文字：標題、總數、月份、星期 ----
+  const font = `font-family="ui-sans-serif,-apple-system,'Segoe UI',Roboto,'Helvetica Neue',sans-serif"`;
+  const total = SOURCE === "graphql" ? cells.reduce((s, c) => s + (c.count || 0), 0) : food.length;
+  const right = SOURCE === "graphql" ? `${total.toLocaleString("en-US")} contributions in the last year` : `${food.length} active days in the last year`;
+  let labels =
+    `<text x="${LEFT}" y="24" ${font} font-size="13" font-weight="700" fill="${T.title}">SoCollab<tspan fill="${T.accent}" dx="6">●</tspan><tspan fill="${T.text}" font-weight="500" dx="6">${USER}</tspan></text>` +
+    `<text x="${W - RIGHT}" y="24" ${font} font-size="11.5" fill="${T.text}" text-anchor="end">${right}</text>`;
+  let lastCol = -9;
+  let lastMonth = -1;
+  weeks.forEach((w, wx) => {
+    const m = new Date(w[0].date + "T00:00:00Z").getUTCMonth();
+    if (m !== lastMonth) {
+      if (wx - lastCol >= 3 && wx <= weeks.length - 2) {
+        labels += `<text x="${gx(wx)}" y="${TOP - 8}" ${font} font-size="10" fill="${T.text}">${MONTHS[m]}</text>`;
+        lastCol = wx;
+      }
+      lastMonth = m;
+    }
+  });
+  for (const [row, name] of [[1, "Mon"], [3, "Wed"], [5, "Fri"]]) {
+    labels += `<text x="${LEFT - 8}" y="${gy(row) + 9.5}" ${font} font-size="10" fill="${T.text}" text-anchor="end">${name}</text>`;
+  }
+
+  // ---- 暗色版：會閃的小星星 ----
+  let stars = "";
+  if (T.stars) {
+    let seed = 11;
+    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 26; i++) {
+      const sx = r2(8 + rnd() * (W - 16));
+      const sy = r2(6 + rnd() * (H - 12));
+      const sz = rnd() < 0.25 ? 2 : 1.4;
+      stars += `<rect class="tw" x="${sx}" y="${sy}" width="${sz}" height="${sz}" fill="#cfc6ff" style="animation-delay:-${r2(rnd() * 4)}s;animation-duration:${r2(2.6 + rnd() * 2.4)}s"/>`;
+    }
+  }
+
+  // ---- 小章魚：影子、身體、會換的腳、會眨的眼、冒泡泡 ----
   const P = octoParts(1);
+  const octo =
+    `<g class="octo" style="transform:translate(${ox(start.x)}px,${oy(start.y)}px)">` +
+    `<ellipse cx="${12 * S}" cy="${23.6 * S}" rx="${8 * S}" ry="${1.5 * S}" fill="${T.shadow}"/>` +
+    `<g class="bub" fill="${T.bubble}"><rect class="b b1" x="${17 * S}" y="${4 * S}" width="3" height="3" rx="1"/><rect class="b b2" x="${20 * S}" y="${7 * S}" width="2" height="2" rx="1"/><rect class="b b3" x="${15 * S}" y="${2 * S}" width="2.5" height="2.5" rx="1"/></g>` +
+    `<g class="bob" shape-rendering="crispEdges" transform="scale(${S})">${P.body}<g class="la">${P.legsA}</g><g class="lb">${P.legsB}</g>` +
+    `<g class="eo">${P.eyesOpen}</g><g class="es">${P.eyesShut}</g>${P.mouth}</g></g>`;
+
   const style =
+    `.f,.sp{animation-duration:${TOTAL}s;animation-iteration-count:infinite;animation-timing-function:linear;transform-box:fill-box;transform-origin:center}` +
+    `.sp{opacity:0;fill:${T.spark};animation-name:sp}` +
+    `@keyframes sp{0%{opacity:0;transform:scale(.4)}${pct(0.12)}%{opacity:1;transform:scale(1) rotate(20deg)}${pct(0.5)}%,to{opacity:0;transform:scale(1.7) rotate(45deg)}}` +
     css +
     move +
     `.octo{animation:go ${TOTAL}s linear infinite}` +
     `@keyframes la{0%,49.9%{opacity:1}50%,100%{opacity:0}}@keyframes lb{0%,49.9%{opacity:0}50%,100%{opacity:1}}` +
-    `.la{animation:la .36s steps(1) infinite}.lb{animation:lb .36s steps(1) infinite}` +
-    `@keyframes bob{0%,100%{transform:translateY(0)}50%{transform:translateY(-1px)}}.bob{animation:bob .36s steps(1) infinite}` +
-    `@keyframes blink{0%,92%{opacity:1}93%,97%{opacity:0}98%,100%{opacity:1}}@keyframes blink2{0%,92%{opacity:0}93%,97%{opacity:1}98%,100%{opacity:0}}` +
-    `.eo{animation:blink 3.1s steps(1) infinite}.es{opacity:0;animation:blink2 3.1s steps(1) infinite}` +
-    `@media (prefers-reduced-motion:reduce){.octo,.la,.lb,.bob,.eo,.es,[class^=c]{animation:none}}`;
+    `.la{animation:la .32s steps(1) infinite}.lb{animation:lb .32s steps(1) infinite}` +
+    `@keyframes bob{0%,100%{transform:scale(${S}) translateY(0)}50%{transform:scale(${S}) translateY(-1px)}}.bob{animation:bob .32s steps(1) infinite}` +
+    `@keyframes blink{0%,93%{opacity:1}94%,97%{opacity:0}98%,100%{opacity:1}}@keyframes blink2{0%,93%{opacity:0}94%,97%{opacity:1}98%,100%{opacity:0}}` +
+    `.eo{animation:blink 3.4s steps(1) infinite}.es{opacity:0;animation:blink2 3.4s steps(1) infinite}` +
+    `@keyframes up{0%{transform:translateY(4px);opacity:0}25%{opacity:.85}100%{transform:translateY(-16px);opacity:0}}` +
+    `.b{opacity:0;animation:up 2.4s ease-out infinite}.b2{animation-delay:-.8s}.b3{animation-delay:-1.6s}` +
+    `@keyframes tw{0%,100%{opacity:.15}50%{opacity:.9}}.tw{animation:tw 3s ease-in-out infinite}` +
+    `@media (prefers-reduced-motion:reduce){.octo,.la,.lb,.bob,.eo,.es,.b,.f,.sp,.tw{animation:none}}`;
 
-  const octo =
-    `<g class="octo" style="transform:translate(${ox(start.x)}px,${oy(start.y)}px)">` +
-    `<g class="bob">${P.body}<g class="la">${P.legsA}</g><g class="lb">${P.legsB}</g>` +
-    `<g class="eo">${P.eyesOpen}</g><g class="es">${P.eyesShut}</g>${P.mouth}</g></g>`;
-
-  const label = theme === "dark" ? "dark" : "light";
   return (
-    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" shape-rendering="crispEdges" role="img" aria-label="SoCollab octopus eating ${USER}'s contribution grid (${label})">` +
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}" role="img" aria-label="SoCollab octopus eating ${USER}'s contribution grid">` +
+    `<defs><linearGradient id="bg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${T.bg[0]}"/><stop offset="1" stop-color="${T.bg[1]}"/></linearGradient></defs>` +
     `<style>${style}</style>` +
-    `<g>${rects}</g>${octo}</svg>\n`
+    `<rect x=".5" y=".5" width="${W - 1}" height="${H - 1}" rx="14" fill="url(#bg)" stroke="${T.border}"/>` +
+    stars + labels +
+    `<g fill="${T.empty}">${base}</g><g>${foodSvg}</g><g>${sparks}</g>${octo}</svg>\n`
   );
 }
 
@@ -241,4 +307,4 @@ const dark = render(weeks, "dark");
 writeFileSync(join(OUT, "socollab-octopus.svg"), light);
 writeFileSync(join(OUT, "socollab-octopus-dark.svg"), dark);
 const eaten = weeks.flat().filter((d) => d.level > 0).length;
-console.log(`✓ ${USER}: ${weeks.length} 週、${eaten} 格有提交 → ${OUT}/socollab-octopus.svg（${(light.length / 1024).toFixed(1)} KB）、socollab-octopus-dark.svg`);
+console.log(`✓ ${USER}（${SOURCE}）：${weeks.length} 週、${eaten} 格有提交 → ${OUT}/socollab-octopus.svg（${(light.length / 1024).toFixed(1)} KB）、socollab-octopus-dark.svg（${(dark.length / 1024).toFixed(1)} KB）`);
