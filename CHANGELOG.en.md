@@ -4,6 +4,14 @@
 
 What changed in each SoCollab version, newest first. For installing and using it, see the [README](README.en.md).
 
+## v0.14.0
+
+- **Architecture discussion**: spec mode (including PRD input) adds a round just for the technical architecture. The PM first reads your requirements, then asks in order: whether to split front end and back end, the front end, the back end, the database and how to deploy, skipping topics that don't apply. Every question has 2 to 6 options, a suggested option and a one-sentence "Why this is suggested"; you can pick an option, take the suggestion or type your own. The decisions go into the "Technical architecture" section of `SPEC.md`, and every later turn follows them without switching tools; if something truly can't work, the turn explains why in its report so the PM can ask you.
+- **Automatic architecture diagram**: a Mermaid diagram is drawn from the technical architecture (user → front end → back end → database, with deployment as a dashed link) into an "Architecture diagram" section of the spec. Section 2 of the PDF close-out report lists the architecture and draws the same diagram. Other Mermaid flowcharts in the spec are drawn in the PDF appendix too.
+- **Deploy preview**: when a web project reaches a milestone, the results panel has a "🔗 Deploy preview" box. "Open the site" serves the finished site from a read-only local server (127.0.0.1 only; dotfiles and anything outside the site folder are hidden). Projects that need a build first get a reminder. For a public preview link, you press "⬆ Publish preview link" yourself, and it uploads with the Vercel CLI you signed in to in your terminal (or a linked Netlify CLI). Nothing is published automatically, and the program never reads or stores any key.
+- **Learning mode**: the 📚 switch on the launcher or in the PM chat, or `--learn`. When on, the PM explains in plain words after each turn what changed and why, and teaches one idea. Explanations are written in the background and never hold up the next turn. It uses some extra quota and can be switched off any time.
+- New `scripts/test-v14.mjs` tests the architecture diagram and the local preview server's safety.
+
 ## v0.13.2
 
 - **A prettier octopus animation**: rounded squares in a softer purple palette, framed in a card with month labels on top, weekday labels on the left and the year's contribution count in the corner. The octopus is a little bigger, bobs and blinks, blows bubbles, carries a shadow and glides between squares with eased motion.

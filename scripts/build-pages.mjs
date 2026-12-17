@@ -40,7 +40,7 @@ async function runDemo(lang) {
   // 展示「文件」視窗：放一份小小的 PRD（有表格、清單、流程圖）
   writeFileSync(path.join(ws, ".collab", "PRD.md"), d.prd.join("\n"), "utf8");
   // 展示：Claude、Codex、Gemini 各分 1 個子代理；第 6 棒 Codex「沒額度」，自動換 Claude 接手
-  const child = spawn(process.execPath, [path.join(root, "collab.mjs"), "--mock", "--no-open", "--auto-close", "--auto-switch", "--lang", lang, "--claude-workers", "1", "--codex-workers", "1", "--gemini-workers", "1", "--port", String(d.port), "-w", ws, d.goal], {
+  const child = spawn(process.execPath, [path.join(root, "collab.mjs"), "--mock", "--no-open", "--auto-close", "--auto-switch", "--learn", "--lang", lang, "--claude-workers", "1", "--codex-workers", "1", "--gemini-workers", "1", "--port", String(d.port), "-w", ws, d.goal], {
     cwd: tmp,
     env: { ...process.env, SOCOLLAB_LANG: lang, COLLAB_MOCK_DELAY: "600", COLLAB_MOCK_QUOTA: "Codex:6", COLLAB_DASH_LINGER_MS: "0", COLLAB_WORKER_DIR: path.join(tmp, "workers-" + lang), NO_COLOR: "1" },
     stdio: ["ignore", "pipe", "inherit"],
