@@ -9,7 +9,7 @@
 
 <p align="center"><b>SoCollab: let Claude Code, Codex and Gemini finish the job together</b><br>
 A terminal-AI collaboration tool: one plans and reviews, the other writes the code, and they keep going until the work passes review. The interface comes in Traditional Chinese and English.<br>
-<a href="https://ericchung24.github.io/socollab/">Live demo</a> ・ <a href="#contributing">Contributing</a> ・ <a href="LICENSE">MIT License</a></p>
+<a href="#how-to-use-it-quick-start">How to use</a> ・ <a href="https://ericchung24.github.io/socollab/">Live demo</a> ・ <a href="#contributing">Contributing</a> ・ <a href="LICENSE">MIT License</a></p>
 
 # SoCollab
 
@@ -18,6 +18,121 @@ One command gets terminal AIs (**Claude Code**, **OpenAI Codex** and **Google Ge
 **See it first:** [Live demo](https://ericchung24.github.io/socollab/) (a replay of a real recorded demo run; nothing to install, works on a phone too; you can download a sample PDF close-out report from the top right).
 
 > The app's interface, messages and PDF report can be switched to English with the 中／EN button at the top right (or `--lang en`); your choice is remembered. Some screenshots and quoted button names below are from the Chinese interface.
+
+## How to use it (quick start)
+
+Pick your computer and follow the steps. Neither needs **`npm install`**: this project has no dependencies.
+
+- [Mac: first-time install](#mac-quick-start)
+- [Windows: first-time install](#windows-quick-start)
+- After installing: see [Getting started](#getting-started)
+
+<a id="mac-quick-start"></a>
+### Mac: first-time install (7 steps)
+
+> Do everything in the Terminal app: press ⌘ Space, search for **Terminal** and press Enter. **Don't run any step with sudo.**
+
+**1. Install Node.js (20 or later)**
+
+Download the **LTS** version (`.pkg` file) from https://nodejs.org, double-click it and follow the installer. Then type in Terminal:
+
+```bash
+node --version
+```
+
+If you see `v20` or a higher number, you're set.
+
+**2. Install the AI terminal tools**
+
+```bash
+npm i -g @anthropic-ai/claude-code
+npm i -g @openai/codex
+npm i -g @google/gemini-cli   # only if you want Gemini
+```
+
+If you get an `EACCES` permission error, use the official installers instead (the second line needs [Homebrew](https://brew.sh)):
+
+```bash
+curl -fsSL https://claude.ai/install.sh | bash
+brew install --cask codex
+```
+
+**3. Quit Terminal completely and open it again**
+
+Press **⌘Q** (closing the window isn't enough), then open Terminal again so it finds the tools you just installed.
+
+**4. Download SoCollab**
+
+```bash
+cd ~
+git clone https://github.com/EricChung24/socollab.git
+cd socollab
+```
+
+> The first time you type `git`, your Mac may ask to install the command line developer tools. Press **Install**, then run the commands above again.
+>
+> Without git: on the [GitHub page](https://github.com/EricChung24/socollab) press the green **Code → Download ZIP**, double-click the zip in Downloads to unzip it, then type `cd ~/Downloads/socollab-main`.
+
+**5. Run the health check**
+
+```bash
+node collab.mjs doctor
+```
+
+Each item gets ✔, ⚠ or ✖, and a ✖ shows "→ how to fix" under it. When everything is ✔, go on. The check doesn't call any AI, so it uses no quota.
+
+**6. Sign in to the AIs (once each)**
+
+```bash
+claude
+```
+
+Follow the screen to sign in to Claude in your browser, then type `/exit` once you see the chat screen.
+
+```bash
+codex login
+```
+
+Choose **Sign in with ChatGPT** and sign in in your browser. For Gemini, type `gemini`, choose **Sign in with Google**, then type `/quit`.
+
+> You can also skip this step and press "Sign in" in the launcher's "Accounts" area later; it opens a Terminal window for you.
+
+**7. Open the launcher and start**
+
+```bash
+node collab.mjs ui
+```
+
+The launcher opens in your browser. Write what you want built, pick the AIs and sub-agents, and press "Start".
+
+**Every time after that**, open Terminal and type:
+
+```bash
+cd ~/socollab
+node collab.mjs ui
+```
+
+To update to the latest version, run `git pull` inside the `socollab` folder. If you get stuck, see [Installing on a Mac](#installing-on-a-mac) and [FAQ](#faq) below.
+
+<a id="windows-quick-start"></a>
+### Windows: first-time install (6 steps)
+
+> Open Start → search for **PowerShell** → open it. Each step is explained in more detail in [First-time install (Windows PowerShell)](#windows-detailed-install) below.
+
+1. **Install Node.js 20 or later**: `winget install OpenJS.NodeJS.LTS` (or download it from https://nodejs.org), then close PowerShell and open it again.
+2. **Install the AI tools**:
+   ```powershell
+   npm i -g @anthropic-ai/claude-code
+   npm i -g @openai/codex
+   npm i -g @google/gemini-cli   # only if you want Gemini
+   ```
+   If you see "running scripts is disabled on this system", use `npm.cmd` instead of `npm`.
+3. **Sign in**: type `claude` (then `/exit` once signed in), then `codex login`.
+4. **Download SoCollab**: on the [GitHub page](https://github.com/EricChung24/socollab) press **Code → Download ZIP** and unzip it, or run `git clone https://github.com/EricChung24/socollab.git`, then `cd` into the folder.
+5. **Health check**: `node collab.mjs doctor`; you want everything ✔.
+6. **Start**: double-click **`start-collab.cmd`** in the folder, or type `node collab.mjs ui`.
+
+---
 
 ## How it works (an analogy)
 
@@ -40,7 +155,7 @@ At most 3 rounds of "build → review" (change it with `--rounds`). To swap role
 
 **A character's look follows the AI, not the role.** Whichever seat uses Claude shows an **orange little octopus**; whichever uses Codex shows a **little cloud**; whichever uses Gemini shows a **purple little star** (all are original characters drawn for this project). So you may see two octopuses or two clouds; the screen labels them No. 1 and No. 2. The left side is always "plan · review" and the right side is always "build". When one runs out of quota and the other AI takes over, that seat's character spins once and "poofs" into the other one.
 
-## What's new in this version (v0.12)
+## What's new in this version (v0.13)
 
 - **A calmer dashboard**: the main view keeps only who is working, how far along it is, whether you need to do anything, and the main buttons. PM chat, gauges, turns, log and report sit in tabs below, and a tab shows a small dot when something new arrives.
 - **"Tell the PM"**: a button beside the status line jumps straight to the PM chat so you can change direction.
@@ -189,6 +304,8 @@ Want to see the dashboard first? Open `dashboard-preview.html` from this folder 
 
 ---
 
+<a id="windows-detailed-install"></a>
+
 ## First-time install (Windows PowerShell)
 
 > Open Start → search **PowerShell** → open it. If the prompt starts with `PS`, you're in the right place.
@@ -273,24 +390,7 @@ On Windows, the health check also tells you how the two AIs will be launched. Th
 
 > Open Terminal (in Applications → Utilities, or press ⌘ Space and search for Terminal).
 
-1. Install Node.js 20 or later: download the LTS version from https://nodejs.org (with Homebrew you can also `brew install node`).
-2. Install the AI tools:
-
-   ```bash
-   npm i -g @anthropic-ai/claude-code
-   npm i -g @openai/codex
-   npm i -g @google/gemini-cli   # only if you want Gemini (or brew install gemini-cli)
-   ```
-
-   If npm gives an `EACCES` permission error, use these two official installers instead:
-
-   ```bash
-   curl -fsSL https://claude.ai/install.sh | bash
-   brew install --cask codex
-   ```
-
-3. **Quit Terminal completely (⌘Q) and open it again**, then unzip this project, `cd` into it and run `node collab.mjs doctor`.
-4. Open the launcher: `node collab.mjs ui`. In the "Accounts" area press "Sign in"; a terminal window opens, and you follow the screen to sign in in the browser.
+The full first-time steps are in [Mac: first-time install](#mac-quick-start) at the top. This part is extra help if you get stuck.
 
 As long as `claude` and `codex` are installed, the program finds them even when they aren't on your PATH (for example installed with nvm, fnm, Volta, Homebrew or the official installers). It looks in these common places: `/opt/homebrew/bin`, `/usr/local/bin`, `~/.local/bin`, `~/.claude/local`, npm's global folder, `~/.nvm`, `~/.volta/bin`, fnm's folders, and next to the Node you're running. If none of those work, give it the full path:
 
