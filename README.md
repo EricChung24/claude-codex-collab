@@ -235,6 +235,7 @@ cd socollab
 - **選模型、換帳號**：每位 AI 都能選模型（子代理自動低一階），也能存好幾個帳號切換。
 - **線上網站測試**：填網址，每次實作完用真的瀏覽器打開、截圖、記下錯誤，只看不動。
 - **結案和開新專案**：按「✔ 結案」會寫交接文件、存一份實務格式的 PDF 結案報告（在你的電腦上產生，不上傳）。結案後按「＋ 開新專案」回到啟動頁，換一個新的工作資料夾（`workspace-2`、`workspace-3`…）。
+- **操作順滑**：分頁、面板、換字、輪數環、展開區塊和切換語言都用平順的過場，數字不會一下子跳過去。系統設定「減少動態效果」或按「動態：關」時就不動。
 - **中英文介面**：🌐 一鍵切換並記住（存在 `~/.claude-codex-collab/settings.json`），英文模式全部是英文。
 - **金鑰保護和安全網**：只在工作資料夾裡動、受保護檔案先問你、改過的檔案會掃描像金鑰的字串。
 
@@ -698,6 +699,7 @@ socollab\
 ├─ lib\ttf.mjs            讀 TrueType 字型、只留用到的字（PDF 和展示頁用）
 ├─ lib\fontserve.mjs      把粉圓體提供給啟動頁和儀表板
 ├─ lib\brand.mjs          SoCollab 的 logo 和分頁圖示
+├─ lib\smooth.mjs         平滑效果：分頁底色滑動、面板淡入、換字淡入淡出、輪數環慢慢轉、展開區塊、切語言交叉淡入
 ├─ lib\icons.mjs          介面小圖示（Lucide，ISC 授權，可商用），網頁會把按鈕上的 emoji 換成這套圖示
 ├─ third_party\lucide\LICENSE  Lucide 圖示的授權全文
 ├─ fonts\Huninn-Regular.ttf  jf open 粉圓（SIL OFL 1.1），fonts\OFL.txt 是它的授權

@@ -9,6 +9,7 @@ import { parseClarify } from "../lib/pm.mjs";
 import { ICON_EMOJI, ICON_SVG, iconCss } from "../lib/icons.mjs";
 import { makeTr, i18nScript } from "../lib/i18n.mjs";
 import { readFileSync } from "node:fs";
+import { SMOOTH_CSS, SMOOTH_JS } from "../lib/smooth.mjs";
 
 let failed = 0;
 const ok = (cond, msg) => { console.log(`${cond ? "✔" : "✖"} ${msg}`); if (!cond) failed++; };
@@ -69,6 +70,14 @@ ok(readFileSync(new URL("../third_party/lucide/LICENSE", import.meta.url), "utf8
 ok(i18nScript(null).includes("so-icons"), "網頁會自動把 emoji 換成圖示");
 const trEn = makeTr("en");
 ok(trEn(" 部署預覽") === " Deploy preview", "換成圖示之後英文翻譯照樣對得上");
+
+// ── 平滑 ──
+ok(!/`|\$\{/.test(SMOOTH_CSS + SMOOTH_JS), "平滑的程式可以放進頁面樣板（沒有反引號）");
+ok((() => { try { new Function(SMOOTH_JS); return true; } catch { return false; } })(), "平滑的程式語法正確");
+ok(/prefers-reduced-motion/.test(SMOOTH_CSS) && /prefers-reduced-motion/.test(SMOOTH_JS) && /still/.test(SMOOTH_JS), "減少動態效果、關掉動態時不動");
+ok(/@property --p/.test(SMOOTH_CSS), "輪數環會慢慢轉到新的位置");
+ok(/startViewTransition/.test(i18nScript(null)), "切換語言時交叉淡入淡出");
+ok(!/transition:[^;]*\b(top|left|margin|padding)\b/.test(SMOOTH_CSS), "只用便宜的屬性做動畫");
 
 console.log(failed ? `\n${failed} 項沒過` : "\n✔ 全部通過");
 process.exit(failed ? 1 : 0);

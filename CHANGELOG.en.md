@@ -4,6 +4,19 @@
 
 What changed in each SoCollab version, newest first. For installing and using it, see the [README](README.en.md).
 
+## v0.15.0
+
+- **Smoother to use**: changes on screen now glide instead of jumping.
+  - Tabs: a highlight slides under the tab you pick.
+  - Panels that appear (approval, quota, cool-down, spec, milestone, PM question cards) fade in and rise slightly.
+  - The status line at the top, and the role, job and "doing now" text on both AI cards, cross-fade when they change.
+  - The round ring turns smoothly from its old position to the new one, and is no longer redrawn when the round hasn't changed.
+  - Expanding sections (each turn, advanced settings, project instructions) open smoothly (in recent Chrome and Edge; other browsers open them as before).
+  - Switching between Chinese and English cross-fades the whole page.
+  - Scrolling: "↓ New messages" and keyboard page scrolling glide.
+- **No slowdown**: only cheap properties such as transform and opacity are animated, and height only moves for the one section you open. Manual scrolling, alignment and the "screen doesn't jump" protection are unchanged. Nothing moves when your system asks for reduced motion or you press "Motion: off".
+- Adds `lib/smooth.mjs`; `scripts/test-v14.mjs` adds checks for the smooth motion.
+
 ## v0.14.1
 
 - **Interface icons switched to Lucide, OK for commercial use**: the small icons on buttons, statuses and features used to be emoji, which look different on every computer and system and come from each system's own font. Pages now swap them automatically for one set of line icons, [Lucide](https://lucide.dev) (ISC license, free for commercial use; a few come from Feather, MIT license). They take the text color and stay clear on the dark screens. Drop-down menus can't hold icons, so the emoji is removed there and only the text stays.

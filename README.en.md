@@ -237,6 +237,7 @@ At most 3 rounds of "build → review" (change it with `--rounds`). To swap role
 - **Pick models, switch accounts**: choose a model for each AI (sub-agents automatically use one tier lower) and keep several accounts to switch between.
 - **Live website checks**: give a URL and after each build turn a real browser opens it, takes screenshots and notes errors. It only looks; it never changes anything.
 - **Close-out and new projects**: "✔ Close out" writes a handoff document and saves a formal PDF close-out report (made on your computer, never uploaded). After close-out, "+ New project" takes you back to the launcher with a fresh workspace (`workspace-2`, `workspace-3`…).
+- **Smooth to use**: tabs, panels, changing text, the round ring, expanding sections and the language switch all use smooth transitions, so numbers don't jump. Nothing moves when your system asks for reduced motion or you press "Motion: off".
 - **English and Traditional Chinese**: 🌐 switches with one click and remembers your choice (in `~/.claude-codex-collab/settings.json`). English mode is fully English.
 - **Secret protection and a safety net**: work stays inside the workspace, protected files ask you first, and changed files are scanned for strings that look like keys.
 
@@ -704,6 +705,7 @@ socollab\
 ├─ lib\ttf.mjs             Reads TrueType fonts and keeps only the characters used (for the PDF and demo page)
 ├─ lib\fontserve.mjs       Serves the Huninn font to the launcher and dashboard
 ├─ lib\brand.mjs           SoCollab logo and tab icon
+├─ lib\smooth.mjs          Smooth motion: sliding tab highlight, panels fading in, text cross-fades, round ring easing, expanding sections, language cross-fade
 ├─ lib\icons.mjs           Interface icons (Lucide, ISC license, OK for commercial use); pages swap the emoji on buttons for these icons
 ├─ third_party\lucide\LICENSE  Full license text for the Lucide icons
 ├─ fonts\Huninn-Regular.ttf  jf open Huninn (SIL OFL 1.1); fonts\OFL.txt is its license
