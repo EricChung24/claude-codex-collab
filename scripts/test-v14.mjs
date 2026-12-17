@@ -14,6 +14,13 @@ import { SMOOTH_CSS, SMOOTH_JS } from "../lib/smooth.mjs";
 let failed = 0;
 const ok = (cond, msg) => { console.log(`${cond ? "✔" : "✖"} ${msg}`); if (!cond) failed++; };
 
+// ── 安全規則（CSP）要放行內嵌圖片：logo、分頁圖示、Lucide 圖示都是 data: 圖片，被擋掉就會破圖 ──
+for (const f of ["lib/launcher.mjs", "lib/dashboard.mjs"]) {
+  const src = readFileSync(new URL("../" + f, import.meta.url), "utf8");
+  const csp = [...src.matchAll(/"content-security-policy":\s*"([^"]+)"/g)].map((m) => m[1]);
+  ok(csp.length > 0 && csp.every((c) => /img-src[^;]*'self'[^;]*data:/.test(c)), `${f} 的安全規則放行內嵌圖片（logo 不會破圖）`);
+}
+
 // ── 架構圖 ──
 const spec = "# 待辦清單\n\n## 目標\n做待辦\n\n## 技術架構\n- 前後端：分開的前端 + API 後端\n- 前端：React（使用者選的）\n- 後端：Node.js + Express\n- 資料庫：PostgreSQL\n- 部署：Vercel\n\n## 不做的事\n- 登入\n";
 const a = parseArch(spec);

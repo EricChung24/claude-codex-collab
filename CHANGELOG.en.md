@@ -4,6 +4,11 @@
 
 What changed in each SoCollab version, newest first. For installing and using it, see the [README](README.en.md).
 
+## v0.16.1
+
+- **Fixed the broken logo in the launcher's top-left corner**: the launcher's (`node collab.mjs ui`) security policy didn't allow inline images, so the browser blocked the logo and showed only an underlined "SoCollab" and a broken-image icon. The same cause hid the launcher's Lucide icons and its tab icon. Inline images from the page itself are now allowed (`img-src 'self' data:`); everything else is unchanged, and it still accepts only local connections with the access code.
+- New test: the launcher's and dashboard's security policies must both allow inline images, so this can't break again.
+
 ## v0.16.0
 
 - **A new intro page**: [ericchung24.github.io/socollab](https://ericchung24.github.io/socollab/) (English: `en.html`) is now a one-page introduction to SoCollab. The dashboard demo moved to `demo.html` (English: `demo-en.html`), and the old address now opens the intro page.
