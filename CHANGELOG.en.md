@@ -4,6 +4,17 @@
 
 What changed in each SoCollab version, newest first. For installing and using it, see the [README](README.en.md).
 
+## v0.16.0
+
+- **A new intro page**: [ericchung24.github.io/socollab](https://ericchung24.github.io/socollab/) (English: `en.html`) is now a one-page introduction to SoCollab. The dashboard demo moved to `demo.html` (English: `demo-en.html`), and the old address now opens the intro page.
+  - At the top: a version tag, a two-line headline (the second line in a gradient of the three AIs' colors), one sentence, one main button, "Watch the live demo", and quiet text links for Mac and Windows install and GitHub.
+  - Below it, a window frame runs the live demo itself, with the three pixel characters standing on its top edge.
+  - Three "terminal AIs that can play" cards, a five-step "how one round goes" you can click through (arrow keys work too), a six-tile feature grid, a "SoCollab never / always asks you first" safety section, and finally downloads plus the three `git clone` lines with a copy button.
+  - Sections fade up once as they appear; nothing moves when your system asks for reduced motion. On phones it becomes one column. There is one page per language, and the English page is fully English.
+- **An easier-to-read README**: a row of badges at the top (license, Node version, zero dependencies, platforms, interface languages), links to the intro page and the live demo, a new "Supported AIs" table and a "Screenshots" grid of four (dashboard, automatic hand-off, launcher, PDF close-out report). Each language uses screenshots in its own language, stored in `docs/screens/`.
+- This round borrowed layout techniques from another project's intro page (headline hierarchy, one main button, a window framing the real app, a table of supported tools, two-column screenshots with captions); the code, images and text are all SoCollab's own.
+- Adds `lib/landing.mjs`; `lib/icons.mjs` gains 17 Lucide icons for the intro page.
+
 ## v0.15.0
 
 - **Smoother to use**: changes on screen now glide instead of jumping.

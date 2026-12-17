@@ -56,7 +56,7 @@ npm run test:english          # 英文模式：整個跑一次，終端機、檔
 - 改了 `.mjs` 檔，先跑 `node --check 檔名` 確定沒有語法錯誤。
 - 改了啟動頁或儀表板：用 `node collab.mjs ui` 實際點一次；動態效果請也在「動態：關」和系統「減少動態效果」下看一次。
 - 改了 PDF 報告：打開 `.collab/reports/` 裡的 PDF，看每一頁的排版、中文字有沒有變成方框。
-- 改了展示頁會用到的東西：`node scripts/build-pages.mjs` 重新產生 `docs/`，再把 `docs/index.html` 複製成 `dashboard-preview.html`。
+- 改了展示頁會用到的東西：`node scripts/build-pages.mjs` 重新產生 `docs/`，再把 `docs/demo.html` 複製成 `dashboard-preview.html`。
 
 ## 分支和 PR 的流程
 

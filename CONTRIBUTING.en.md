@@ -56,7 +56,7 @@ Also:
 - If you changed a `.mjs` file, run `node --check file.mjs` first to catch syntax errors.
 - If you changed the launcher or dashboard, click through it once with `node collab.mjs ui`; check motion with "Motion: off" and with the system's "reduce motion" setting too.
 - If you changed the PDF report, open the PDF in `.collab/reports/` and check the layout of every page and that Chinese text doesn't turn into boxes.
-- If you changed something the demo page uses, regenerate `docs/` with `node scripts/build-pages.mjs`, then copy `docs/index.html` to `dashboard-preview.html`.
+- If you changed something the demo page uses, regenerate `docs/` with `node scripts/build-pages.mjs`, then copy `docs/demo.html` to `dashboard-preview.html`.
 
 ## Branch and PR flow
 

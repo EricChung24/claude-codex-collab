@@ -5,7 +5,7 @@
 //   3. 音效：展示頁自己重播時不出聲，按了「從頭」才有傳輸聲、打勾、通過的聲音
 // SoCollab 本身不需要任何套件；這個測試要 jsdom，沒裝就跳過：
 //   npm i --no-save jsdom && node scripts/test-ui.mjs
-// 展示頁（docs/index.html、docs/en.html）改了介面後要先重新產生：node scripts/build-pages.mjs
+// 展示頁（docs/demo.html、docs/demo-en.html）改了介面後要先重新產生：node scripts/build-pages.mjs
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync } from "node:fs";
 import os from "node:os";
@@ -89,8 +89,8 @@ function leaks(doc) {
   return [...out];
 }
 
-// 英文模式看英文展示頁（docs/en.html，整個用英文跑出來的）
-const demo = readFileSync(path.join(ROOT, "docs", "en.html"), "utf8");
+// 英文模式看英文展示頁（docs/demo-en.html，整個用英文跑出來的）
+const demo = readFileSync(path.join(ROOT, "docs", "demo-en.html"), "utf8");
 
 // 1. 展示頁：結束的畫面（英文）
 {

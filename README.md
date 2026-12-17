@@ -8,8 +8,17 @@
 <p align="center"><b>繁體中文</b> | <a href="README.en.md">English</a></p>
 
 <p align="center"><b>SoCollab：讓 Claude Code、Codex 和 Gemini 一起把事情做完</b><br>
-一個終端機 AI 協作工具：一位規劃審查、一位動手寫，做到驗收通過為止。介面有繁體中文和英文。<br>
-<a href="#如何使用快速開始">如何使用</a> ・ <a href="https://ericchung24.github.io/socollab/">線上展示</a> ・ <a href="#歡迎一起開發">歡迎一起開發</a> ・ <a href="LICENSE">MIT 授權</a></p>
+<i>一位規劃審查、一位動手寫，輪流做到驗收通過為止。</i></p>
+
+<p align="center">
+  <a href="LICENSE"><img alt="MIT 授權" src="https://img.shields.io/badge/license-MIT-7c6cf2?style=flat-square"></a>
+  <img alt="Node.js 20 以上" src="https://img.shields.io/badge/node-%E2%89%A520-3fb68b?style=flat-square">
+  <img alt="零相依套件" src="https://img.shields.io/badge/dependencies-0-4b8df8?style=flat-square">
+  <img alt="macOS、Windows、Linux" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-f08a4b?style=flat-square">
+  <img alt="介面：繁體中文和英文" src="https://img.shields.io/badge/UI-%E7%B9%81%E4%B8%AD%20%7C%20English-c56cf0?style=flat-square">
+</p>
+
+<p align="center"><a href="https://ericchung24.github.io/socollab/">介紹頁</a> ・ <a href="https://ericchung24.github.io/socollab/demo.html">線上展示</a> ・ <a href="#如何使用快速開始">如何使用</a> ・ <a href="#歡迎一起開發">歡迎一起開發</a> ・ <a href="CHANGELOG.md">更新紀錄</a></p>
 
 <p align="center">
   <picture>
@@ -23,7 +32,38 @@
 
 一個指令，讓 **Claude Code**、**OpenAI Codex**、**Google Gemini CLI** 這幾個終端機 AI 一起完成同一個目標，並且用**瀏覽器儀表板**即時看兩位在做什麼。
 
-**先看畫面：** [線上展示](https://ericchung24.github.io/socollab/)（重播一次示範任務的真實紀錄，不用安裝，手機也能看；右上角可以下載範例 PDF 結案報告）
+**先看畫面：** [介紹頁](https://ericchung24.github.io/socollab/) 一頁看懂它在做什麼；[線上展示](https://ericchung24.github.io/socollab/demo.html) 重播一次示範任務的真實紀錄，不用安裝，手機也能看，右上角可以下載範例 PDF 結案報告。
+
+### 能上場的 AI
+
+| AI | 角色長相 | 要先裝的終端機工具 | 規劃・審查 | 實作 | 子代理 | 當 PM |
+| --- | --- | --- | :---: | :---: | :---: | :---: |
+| **Claude Code** | 橘色小章魚 | `npm i -g @anthropic-ai/claude-code` | ✓ | ✓ | ✓ | ✓ |
+| **OpenAI Codex** | 小雲朵 | `npm i -g @openai/codex` | ✓ | ✓ | ✓ | ✓ |
+| **Google Gemini CLI** | 紫色小星星 | `npm i -g @google/gemini-cli` | ✓ | ✓ | ✓ | ✓ |
+
+<sub>用你自己已經登入的帳號，SoCollab 不會讀、也不會存任何密碼或金鑰。Gemini CLI 要用付費的 Google AI 方案登入，細節看 [有哪些功能](#有哪些功能)。</sub>
+
+### 畫面一覽
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screens/dashboard-zh.jpg" alt="儀表板：Codex 實作中，分出兩個子代理一起做"></td>
+    <td width="50%"><img src="docs/screens/switch-zh.jpg" alt="儀表板：Codex 沒額度，兩個位置都換成 Claude，右邊再分出三個子代理"></td>
+  </tr>
+  <tr>
+    <td><b>儀表板</b>：左邊規劃審查、右邊實作，誰在做事、分出幾個子代理，一眼就看到。</td>
+    <td><b>沒額度自動換手</b>：Codex 用完額度，換 Claude 接手，角色轉一圈變身，工作不中斷。</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screens/launcher-zh.jpg" alt="啟動頁：填目標、選誰規劃誰實作、選子代理和模型"></td>
+    <td width="50%"><img src="docs/screens/report-zh.jpg" alt="PDF 結案報告：封面、需求追溯表、開發過程圖表"></td>
+  </tr>
+  <tr>
+    <td><b>啟動頁</b>：用滑鼠填目標、選 AI 和子代理，按一下就開始，不用記指令。</td>
+    <td><b>PDF 結案報告</b>：每個需求都有案號，附追溯表、時程和圖表，可以直接交出去。</td>
+  </tr>
+</table>
 
 ## 如何使用（快速開始）
 
@@ -700,13 +740,15 @@ socollab\
 ├─ lib\fontserve.mjs      把粉圓體提供給啟動頁和儀表板
 ├─ lib\brand.mjs          SoCollab 的 logo 和分頁圖示
 ├─ lib\smooth.mjs         平滑效果：分頁底色滑動、面板淡入、換字淡入淡出、輪數環慢慢轉、展開區塊、切語言交叉淡入
+├─ lib\landing.mjs        GitHub Pages 介紹頁（首屏嵌著儀表板展示）
 ├─ lib\icons.mjs          介面小圖示（Lucide，ISC 授權，可商用），網頁會把按鈕上的 emoji 換成這套圖示
 ├─ third_party\lucide\LICENSE  Lucide 圖示的授權全文
 ├─ fonts\Huninn-Regular.ttf  jf open 粉圓（SIL OFL 1.1），fonts\OFL.txt 是它的授權
 ├─ fonts\SpaceGrotesk-*.ttf、JetBrainsMono-*.ttf  英文和數字用的字型（SIL OFL 1.1），授權在 fonts\OFL-*.txt
 ├─ assets\                SoCollab 的 logo（品牌素材，不在 MIT 授權範圍內）
 ├─ dashboard-preview.html  儀表板展示（打開就自動重播一次示範任務）
-├─ docs\index.html         同一個展示，給 GitHub Pages 用（docs\report.pdf 是範例 PDF 報告）
+├─ docs\index.html         GitHub Pages 介紹頁（en.html 是英文版）
+├─ docs\demo.html          同一個展示，給 GitHub Pages 用（demo-en.html 英文；docs\report.pdf 是範例 PDF 報告）
 ├─ scripts\build-pages.mjs 重新產生 docs\（跑一次示範任務，拿它的報告和 PDF）
 ├─ scripts\test-stop.mjs   測試「停止」真的會關掉整串程式
 ├─ scripts\contrib-octopus.mjs  畫 README 最上面的小章魚動畫（.github\workflows\octopus.yml 每天跑一次）

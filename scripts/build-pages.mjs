@@ -1,4 +1,5 @@
-// 產生 GitHub Pages 用的展示頁：docs/index.html（中文）、docs/en.html（英文）、docs/launcher.html（啟動頁預覽）
+// 產生 GitHub Pages：介紹頁 docs/index.html（中文）、docs/en.html（英文），
+// 儀表板展示 docs/demo.html（中文）、docs/demo-en.html（英文），docs/launcher.html（啟動頁預覽）
 // 做法：在暫存資料夾用測試用的假 AI 真的跑一次（中途插一句話），
 // 拿它自動存下的報告，打開時自動重播；PDF 結案報告和粉圓體（只留用到的字）也一起放進 docs/。
 // 不連任何外部網站，也不含你的路徑或帳號。
@@ -10,6 +11,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadFont } from "../lib/ttf.mjs";
+import { landingHtml } from "../lib/landing.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const tmp = mkdtempSync(path.join(os.tmpdir(), "collab-pages-"));
@@ -18,14 +20,14 @@ const HOME_RE = [tmp, os.homedir()];
 // 每種語言的展示內容：英文版整個用英文跑一次（不是把中文翻過去），所以英文頁沒有中文
 const DEMO = {
   zh: {
-    file: "index.html", pdf: "report.pdf", port: 7799,
+    file: "demo.html", pdf: "report.pdf", port: 7799,
     goal: "做一個顯示今天日期的 hello 網頁",
     note: "標題請用「你好！」，字放大一點",
     ask: "現在做到哪裡了？",
     prd: ["# Hello 網頁 PRD", "", "## 1. 目標", "做一個打開就能看到**今天日期**的小網頁，手機和電腦都好看。", "", "## 2. 使用者", "| 角色 | 想做的事 | 優先 |", "| --- | --- | :---: |", "| 訪客 | 看今天是幾月幾號 | 高 |", "| 自己 | 練習寫網頁 | 中 |", "", "## 3. 功能", "- [x] 頁面標題", "- [ ] 顯示今天的日期（例如 `2026/12/16 星期三`）", "- [ ] 簡單的樣式", "  - 深色背景", "  - 字要大", "", "## 4. 流程", "```mermaid", "flowchart LR", "  A[打開網頁] --> B{有 JavaScript?}", "  B -- 有 --> C[顯示今天日期]", "  B -- 沒有 --> D[顯示提示文字]", "```", "", "> 不做：登入、後端、存資料。", ""],
   },
   en: {
-    file: "en.html", pdf: "report-en.pdf", port: 7797,
+    file: "demo-en.html", pdf: "report-en.pdf", port: 7797,
     goal: "Build a hello web page that shows today's date",
     note: "Make the title say \"Hello!\" and a bit bigger",
     ask: "Where are we now?",
@@ -157,10 +159,19 @@ async function launcherPreview() {
 }
 const launcher = await launcherPreview();
 
+// 介紹頁：首屏嵌著上面的儀表板展示
+const version = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8")).version;
+const landing = {};
+for (const [lang, file] of [["zh", "index.html"], ["en", "en.html"]]) {
+  landing[lang] = landingHtml(lang, version);
+  writeFileSync(path.join(root, "docs", file), landing[lang], "utf8");
+  console.log(`完成：docs/${file}（介紹頁，${Math.round(landing[lang].length / 1024)} KB）`);
+}
+
 // 粉圓體：只留展示頁用到的字（整套 4.6 MB → 幾百 KB）
 const font = loadFont(readFileSync(path.join(root, "fonts", "Huninn-Regular.ttf")), "Huninn-Regular.ttf");
 const cps = new Set([..."0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ .,:;!?()[]{}'\"-_/+=*&%#@<>|~`$^，。、：；！？（）「」『』《》〈〉…—．・　％＋＝／"].map((c) => c.codePointAt(0)));
-for (const h of [pages.zh, pages.en, launcher]) for (const ch of h) cps.add(ch.codePointAt(0));
+for (const h of [pages.zh, pages.en, launcher, landing.zh, landing.en]) for (const ch of h) cps.add(ch.codePointAt(0));
 mkdirSync(path.join(root, "docs", "font"), { recursive: true });
 const sub = font.webSubset([...cps]);
 writeFileSync(path.join(root, "docs", "font", "huninn.ttf"), sub);
