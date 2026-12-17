@@ -29,7 +29,7 @@ import { Journal, describeChanges, diffSnapshots, snapshot } from "./lib/journal
 import { DEFAULT_PROTECT_EN, DEFAULT_PROTECT_ZH, defaultProtect, findProtected, parseProtect } from "./lib/protect.mjs";
 import { CLARIFY_ROUNDS, idRule, chatPrompt, clarifyPrompt, milestonePrompt, mergeTasks, mockPm, parseChat, parseClarify, parseTasks, stripFenced, taskBlock } from "./lib/pm.mjs";
 import { fmtDateTime } from "./lib/lang.mjs";
-import { MAX_WORKERS, SUBTASK_ASK, copyWorkspace, mergeBack, parseSubtasks, releaseAll, workerPrompt, workerRoot } from "./lib/workers.mjs";
+import { MAX_WORKERS, SUBTASK_ASK, copyWorkspace, mergeBack, parseSubtasks, planSlices, releaseAll, workerPrompt, workerRoot } from "./lib/workers.mjs";
 import { BUILTIN_SECRET_FILES, SECRET_FILE_EXCEPTIONS, SECRET_RULES_EN, SECRET_RULES_ZH, redact, scanChangedFiles, secretRules } from "./lib/secrets.mjs";
 
 const HELP = `
@@ -45,7 +45,7 @@ const HELP = `
   --rounds, -r <數字>        最多「實作→審查」幾輪（預設 3）
   --swap                     角色互換：Codex 規劃/審查，Claude 實作
   --lead claude|codex|gemini 誰規劃/審查；--coder claude|codex|gemini 誰實作（可以兩個都用同一個 AI）
-  --workers <2-6>            實作時分成幾個子代理同時做（各用一份副本，做完合併回來；分身跟實作的 AI 同一種）
+  --workers <1-6>            實作時開幾個子代理（設了就每一棒一定分工；各用一份副本，做完合併回來；分身跟實作的 AI 同一種）
   --claude-workers <0-6>     開幾個 Claude 的分身（小章魚，模型低一階）
   --codex-workers <0-6>      開幾個 Codex 的分身（小雲朵，模型低一階）
   --gemini-workers <0-6>     開幾個 Gemini 的分身（小星星，模型低一階）；三種可以一起用，合計最多 8 個
@@ -118,7 +118,7 @@ Options:
   --rounds, -r <number>      Max "build → review" rounds (default 3)
   --swap                     Swap roles: Codex plans/reviews, Claude builds
   --lead claude|codex|gemini Who plans/reviews; --coder claude|codex|gemini who builds (both can be the same AI)
-  --workers <2-6>            Split the build into this many sub-agents (each works on a copy; merged back after; same AI as the builder)
+  --workers <1-6>            How many sub-agents for the build (when set, every build turn is split; each works on a copy; merged back after; same AI as the builder)
   --claude-workers <0-6>     How many Claude helpers (little octopuses, one model tier lower)
   --codex-workers <0-6>      How many Codex helpers (little clouds, one model tier lower)
   --gemini-workers <0-6>     How many Gemini helpers (little stars, one model tier lower); mix freely, 8 in total at most
@@ -360,7 +360,7 @@ if (v.help || (!goal && !v.resume)) {
 }
 
 const timeoutMin = Math.max(1, Number(v.timeout) || 20);
-const workersN = Math.min(MAX_WORKERS, Math.max(0, Number.parseInt(v.workers, 10) || 0)); // 0 或 1 = 不分身
+const workersN = Math.min(MAX_WORKERS, Math.max(0, Number.parseInt(v.workers, 10) || 0)); // 0 = 不分身；1 以上 = 每一棒一定分工
 // 指定 Claude、Codex、Gemini 各開幾個分身（有給就以這個為準；沒給就用 --workers，分身跟實作的 AI 同一種）
 const MAX_TOTAL_WORKERS = 8;
 const AI_NAMES = ["Claude", "Codex", "Gemini"];
@@ -1120,7 +1120,7 @@ Open the related files yourself and check them against the goal and the acceptan
 Include the updated task list ("- [x] A01 …" for done, "- [ ] A02 …" for not done, keeping the case IDs) before APPROVED.
 - Give each item to fix its case ID too (for example "A02: the date format is wrong"), so ${coder.name} knows which one it is.
 - If everything meets the criteria: explain briefly why, and make the last line of your reply just the word APPROVED.
-- If there are still problems: list concrete fixes for ${coder.name} and don't write APPROVED.${workerPool().length > 1 ? `\n(Sub-tasks are only needed when it doesn't pass.)${poolAsk()}` : ""}`;
+- If there are still problems: list concrete fixes for ${coder.name} and don't write APPROVED.${splitSlots().length >= 2 ? `\n(Sub-tasks are only needed when it doesn't pass.)${poolAsk()}` : ""}`;
   return `${common(lead, coder, "審查者")}
 
 ${coder.name} 第 ${round} 次實作的回報如下：
@@ -1133,7 +1133,7 @@ ${lastSite ? `\n實作完之後，用真的瀏覽器打開網站檢查的結果�
 附上更新後的任務清單（「- [x] A01 …」做完的、「- [ ] A02 …」還沒做的，案號照原本的），放在 APPROVED 之前。
 - 要修正的項目也帶案號（例如「A02：日期格式不對」），${coder.name} 才知道是哪一項。
 - 如果全部都符合：簡短說明理由，並在回覆的「最後一行」只寫 APPROVED 這個字。
-- 如果還有問題：列出具體要修正的項目給 ${coder.name}，不要寫 APPROVED。${workerPool().length > 1 ? `\n（只有不通過時才需要拆子任務）${poolAsk()}` : ""}`;
+- 如果還有問題：列出具體要修正的項目給 ${coder.name}，不要寫 APPROVED。${splitSlots().length >= 2 ? `\n（只有不通過時才需要拆子任務）${poolAsk()}` : ""}`;
 }
 
 const lastLineIs = (text, word) => {
@@ -1202,7 +1202,9 @@ async function runTurn(agent, role, prompt, round) {
   if (isPaused()) turnCtl.abort();
   let res;
   try {
-    const subs = role === "code" && workerPool().length > 1 ? nextSubtasks : [];
+    // 設了子代理：實作一定分工（AI 沒拆、拆太少或太多，都整理成剛好的份數）
+    const slots = role === "code" ? splitSlots() : [];
+    const subs = slots.length >= 2 ? planSlices(nextSubtasks, slots.length, tasks, uiLang === "en") : [];
     res = subs.length >= 2
       ? await runWorkers(agent, prompt, subs, dt, say, logFile, round, turnCtl.signal)
       : v.mock
@@ -1982,8 +1984,8 @@ async function closeProject(final, message) {
 function workersText() {
   const t = [...dashTurns].reverse().find((x) => x.workers?.length);
   const pool = workerPool();
-  if (!t) return pool.length > 1 ? `可以同時開 ${pool.length} 個子代理（${poolWho()}），這次還沒分身` : "";
-  return L(`第 ${t.n} 棒分成 ${t.workers.length} 個子代理：` + t.workers.map((w) => `${w.i}.${w.title}（${w.agent ?? t.agent}，${w.status}）`).join("；"), `Turn ${t.n} split into ${t.workers.length} sub-agents: ` + t.workers.map((w) => `${w.i}. ${w.title} (${w.agent ?? t.agent}, ${w.status})`).join("; "));
+  if (!t) return pool.length ? `設了 ${pool.length} 個子代理（${poolWho()}），實作時每一棒都會分成 ${splitSlots().length} 份同時做，這次還沒輪到實作` : "";
+  return L(`第 ${t.n} 棒分成 ${t.workers.length} 份：` + t.workers.map((w) => `${w.i}.${w.title}（${w.main ? `${w.agent ?? t.agent} 本人` : w.agent ?? t.agent}，${w.status}）`).join("；"), `Turn ${t.n} split into ${t.workers.length} parts: ` + t.workers.map((w) => `${w.i}. ${w.title} (${w.main ? `${w.agent ?? t.agent} itself` : w.agent ?? t.agent}, ${w.status})`).join("; "));
 }
 function releaseWorkers() {
   releaseAll(runId);
@@ -1994,7 +1996,7 @@ let nextSubtasks = []; // 下一個實作棒要拆的子任務（從規劃或審
 // 每個 AI 開幾個分身：照你的設定；沒額度被換下來的 AI，它的分身交給另一位
 function workerCounts() {
   const coderNow = coder?.name ?? coderName;
-  const counts = workerPlan ? { ...workerPlan } : { ...Object.fromEntries(AI_NAMES.map((n) => [n, 0])), [coderNow]: workersN > 1 ? workersN : 0 };
+  const counts = workerPlan ? { ...workerPlan } : { ...Object.fromEntries(AI_NAMES.map((n) => [n, 0])), [coderNow]: workersN >= 1 ? workersN : 0 };
   for (const name of AI_NAMES) {
     if ((benched[name] || poolOut[name]) && counts[name]) {
       // 交給另一位還有額度、這次有上場的 AI（優先：已經有分身的、再來是實作的）
@@ -2013,27 +2015,49 @@ function workerPool() {
   const order = [first, ...AI_NAMES.filter((n) => n !== first)];
   const out = [];
   for (let k = 0; k < Math.max(...AI_NAMES.map((n) => counts[n] || 0)); k++) for (const name of order) if (k < (counts[name] || 0)) out.push(name);
-  return out.length > 1 ? out.slice(0, MAX_TOTAL_WORKERS) : [];
+  return out.slice(0, MAX_TOTAL_WORKERS);
+}
+/**
+ * 實作時的分工位置：設了子代理就一定分工。
+ * 只有 1 個子代理時，主代理自己也拿一份（主代理 + 1 個分身 = 2 份），不會讓分身一個人包辦。
+ */
+function splitSlots() {
+  const pool = workerPool();
+  if (!pool.length) return [];
+  if (pool.length === 1) return [{ name: coder?.name ?? coderName ?? pool[0], main: true }, { name: pool[0] }];
+  return pool.map((name) => ({ name }));
 }
 function poolWho(pool = workerPool()) {
   return AI_NAMES.map((name) => [name, pool.filter((x) => x === name).length]).filter(([, n]) => n).map(([name, n]) => L(`${name} ${n} 個`, `${name} ${n}`)).join(L("、", ", "));
 }
 function poolAsk() {
-  const pool = workerPool();
-  return pool.length > 1 ? SUBTASK_ASK(pool.length, poolWho(pool)) : "";
+  const slots = splitSlots();
+  return slots.length >= 2 ? SUBTASK_ASK(slots.length, slotsWho(slots)) : "";
+}
+function slotsWho(slots = splitSlots()) {
+  const main = slots.find((x) => x.main);
+  const helpers = poolWho(slots.filter((x) => !x.main).map((x) => x.name));
+  return main ? L(`${main.name} 本人 + ${helpers}`, `${main.name} itself + ${helpers}`) : helpers;
 }
 async function runWorkers(agent, prompt, subs, dt, say, logFile, round, signal) {
   const root = path.join(workerRoot(runId), `turn-${String(dt.n).padStart(3, "0")}`);
   const base = snapshot(workspace);
-  const pool = workerPool();
-  const who = subs.map((_, k) => pool[k % (pool.length || 1)] ?? agent.name);
+  const slots = splitSlots();
+  // 主代理本人那一份用原本的 AI 和模型；其他份是分身（模型低一階）
+  const slotOf = (k) => (slots[k] && (!slots[k].main || slots[k].name === agent.name) ? slots[k] : { name: slots[k]?.name ?? agent.name });
+  const who = subs.map((_, k) => slotOf(k).name);
+  const isMain = subs.map((_, k) => Boolean(slotOf(k).main));
   const subModelOf = (name) => (v.mock ? "" : modelInfo[name]?.sub || "");
-  const woptsOf = (name) => ({ ...opts, [`${name.toLowerCase()}Model`]: subModelOf(name) || opts[`${name.toLowerCase()}Model`] });
+  const modelAt = (k) => (isMain[k] ? (v.mock ? "" : opts[`${who[k].toLowerCase()}Model`] || "") : subModelOf(who[k]));
+  const woptsAt = (k) => (isMain[k] ? opts : { ...opts, [`${who[k].toLowerCase()}Model`]: subModelOf(who[k]) || opts[`${who[k].toLowerCase()}Model`] });
   const logOf = (name) => (name === agent.name ? logFile : path.join(collabDir, AGENTS[name].logName));
   for (const name of new Set(who)) if (name !== agent.name) appendFileSync(logOf(name), `\n--- ${runId} 第 ${dt.n} 棒（${name} 的分身，幫 ${agent.name} 實作） ---\n`);
-  dt.workers = subs.map((x, k) => ({ i: k + 1, title: x.title, status: "running", agent: who[k], model: subModelOf(who[k]), last: "" }));
-  say(L(`🧬 分成 ${subs.length} 個子代理同時做（${poolWho(who)}）：${subs.map((x, k) => `${k + 1}. ${x.title}［${who[k]}${subModelOf(who[k]) ? " " + subModelOf(who[k]) : ""}］`).join("　")}`, `🧬 Split into ${subs.length} sub-agents working at once (${poolWho(who)}): ${subs.map((x, k) => `${k + 1}. ${x.title} [${who[k]}${subModelOf(who[k]) ? " " + subModelOf(who[k]) : ""}]`).join("  ")}`));
-  journal.write({ type: "workers_start", runId, n: dt.n, subtasks: subs.map((x) => x.title), agents: who, models: who.map(subModelOf) });
+  const whoLabel = (k) => (isMain[k] ? L(`${who[k]} 本人`, `${who[k]} itself`) : who[k]);
+  dt.workers = subs.map((x, k) => ({ i: k + 1, title: x.title, detail: String(x.detail || "").slice(0, 400), files: (x.files || []).slice(0, 8), from: x.from || "plan", main: isMain[k] || undefined, status: "running", agent: who[k], model: modelAt(k), last: "", startedAt: Date.now() }));
+  const helpers = who.filter((_, k) => !isMain[k]);
+  const whoText = isMain.some(Boolean) ? L(`${agent.name} 本人 + ${poolWho(helpers)}`, `${agent.name} itself + ${poolWho(helpers)}`) : poolWho(helpers);
+  say(L(`🧬 分成 ${subs.length} 份同時做（${whoText}）：${subs.map((x, k) => `${k + 1}. ${x.title}［${whoLabel(k)}${modelAt(k) ? " " + modelAt(k) : ""}］`).join("　")}`, `🧬 Split into ${subs.length} parts working at once (${whoText}): ${subs.map((x, k) => `${k + 1}. ${x.title} [${whoLabel(k)}${modelAt(k) ? " " + modelAt(k) : ""}]`).join("  ")}`));
+  journal.write({ type: "workers_start", runId, n: dt.n, subtasks: subs.map((x) => x.title), agents: who, main: isMain, models: subs.map((_, k) => modelAt(k)) });
   const jobs = subs.map(async (sub, k) => {
     const i = k + 1;
     const w = dt.workers[k];
@@ -2049,16 +2073,17 @@ async function runWorkers(agent, prompt, subs, dt, say, logFile, round, signal) 
       if (line) w.last = redact(line).slice(0, 160);
       say(String(text).split(/\r?\n/).map((l) => (l.trim() ? L(`［子${i}］${l}`, `[#${i}] ${l}`) : l)).join("\n"), style);
     };
-    const p = workerPrompt({ base: prompt, sub, i, total: subs.length, others: subs.filter((_, j) => j !== k) });
+    const p = workerPrompt({ base: prompt, sub, i, total: subs.length, others: subs.filter((_, j) => j !== k), main: isMain[k] });
     let r;
     try {
       r = v.mock
         ? await runMock({ role: "code", prompt: p, cwd: dir, say: wsay, logFile, roundNo: round, signal, workerIndex: i })
-        : await AGENTS[who[k]].run({ role: "code", prompt: p, cwd: dir, opts: woptsOf(who[k]), say: wsay, logFile: logOf(who[k]), signal });
+        : await AGENTS[who[k]].run({ role: "code", prompt: p, cwd: dir, opts: woptsAt(k), say: wsay, logFile: logOf(who[k]), signal });
     } catch (err) {
       r = { ok: false, error: String(err?.message ?? err) };
     }
     w.status = r.ok ? "ok" : r.stopped || signal.aborted ? "stopped" : "failed";
+    w.secs = Math.round((Date.now() - w.startedAt) / 1000);
     return { i, dir, agent: who[k], ...r };
   });
   const results = await Promise.all(jobs);
@@ -2068,6 +2093,10 @@ async function runWorkers(agent, prompt, subs, dt, say, logFile, round, signal) 
   }
   const merged = mergeBack(workspace, results, base);
   dt.workersMerged = { applied: merged.applied.length, conflicts: merged.conflicts };
+  for (const w of dt.workers) {
+    w.put = merged.applied.filter((a) => a.from === w.i).map((a) => a.path).slice(0, 12);
+    w.lost = merged.conflicts.filter((c) => c.dropped === w.i).map((c) => c.path).slice(0, 12);
+  }
   journal.write({ type: "workers_end", runId, n: dt.n, results: results.map((r) => ({ i: r.i, ok: r.ok })), applied: merged.applied.map((a) => a.path), conflicts: merged.conflicts });
   try {
     rmSync(root, { recursive: true, force: true });
@@ -2081,9 +2110,16 @@ async function runWorkers(agent, prompt, subs, dt, say, logFile, round, signal) 
     say(`⚠ ${r.agent} 的分身沒額度了，之後要開的分身${to ? `都交給 ${to}` : "先不開"}`);
     journal.write({ type: "workers_quota", runId, n: dt.n, agent: r.agent });
   }
-  const text = uiLang === "en" ? results.map((r) => `### Sub-agent ${r.i} (${r.agent}): ${subs[r.i - 1].title}\n${r.ok ? r.text : `❌ ${String(r.error ?? "").split("\n")[0]}`}`).join("\n\n") +
-    `\n\n### Merge\nPut ${merged.applied.length} files back into the main folder${merged.conflicts.length ? `; conflicts (two helpers changed the same file, the first one kept): ${merged.conflicts.map((c) => `${c.path} (kept #${c.kept ?? "-"}, dropped #${c.dropped})`).join(", ")}` : ", no conflicts"}.` : results.map((r) => `### 子代理 ${r.i}（${r.agent}）：${subs[r.i - 1].title}\n${r.ok ? r.text : `❌ ${String(r.error ?? "").split("\n")[0]}`}`).join("\n\n") +
-    `\n\n### 合併\n放回正本 ${merged.applied.length} 個檔案${merged.conflicts.length ? `；衝突（兩個分身改了同一個檔案，留先交的那份）：${merged.conflicts.map((c) => `${c.path}（留 ${c.kept ?? "-"} 號，沒採用 ${c.dropped} 號）`).join("、")}` : "，沒有衝突"}。`;
+  const cell = (x) => String(x ?? "").replace(/\|/g, "\\|").replace(/\s+/g, " ").trim();
+  const stateOf = (r) => (r.ok ? L("✓ 完成", "✓ done") : r.stopped ? L("■ 停止", "■ stopped") : L("✖ 失敗", "✖ failed"));
+  const putOf = (r) => dt.workers[r.i - 1].put.map((f) => "`" + cell(f) + "`").join(" ") || L("（沒改檔案）", "(no file changes)");
+  const table = L("| 份 | 誰 | 負責 | 放回的檔案 | 結果 |\n|---|---|---|---|---|\n", "| Part | Who | Doing | Files put back | Result |\n|---|---|---|---|---|\n") +
+    results.map((r) => `| ${r.i} | ${cell(whoLabel(r.i - 1))}${modelAt(r.i - 1) ? " · " + cell(modelAt(r.i - 1)) : ""} | ${cell(subs[r.i - 1].title)} | ${putOf(r)} | ${stateOf(r)} |`).join("\n");
+  const conflictText = merged.conflicts.length
+    ? L(`；衝突（兩份改了同一個檔案，留先交的那份）：${merged.conflicts.map((c) => `${c.path}（留 ${c.kept ?? "-"} 號，沒採用 ${c.dropped} 號）`).join("、")}`, `; conflicts (two parts changed the same file, the first one kept): ${merged.conflicts.map((c) => `${c.path} (kept #${c.kept ?? "-"}, dropped #${c.dropped})`).join(", ")}`)
+    : L("，沒有衝突", ", no conflicts");
+  const text = L(`## 分工結果\n\n${table}\n\n**合併：**放回正本 ${merged.applied.length} 個檔案${conflictText}。\n\n`, `## How the work was split\n\n${table}\n\n**Merge:** put ${merged.applied.length} files back into the main folder${conflictText}.\n\n`) +
+    results.map((r) => L(`### 第 ${r.i} 份（${whoLabel(r.i - 1)}）：${subs[r.i - 1].title}`, `### Part ${r.i} (${whoLabel(r.i - 1)}): ${subs[r.i - 1].title}`) + `\n${r.ok ? r.text : `❌ ${String(r.error ?? "").split("\n")[0]}`}`).join("\n\n");
   say(L(`🧬 子代理都回到${new Set(who).size > 1 ? "各自的 AI" : ` ${who[0]} `}身上了：放回 ${merged.applied.length} 個檔案${merged.conflicts.length ? `，${merged.conflicts.length} 個衝突` : ""}`, `🧬 The sub-agents went back into ${new Set(who).size > 1 ? "their own AIs" : who[0]}: ${merged.applied.length} files put back${merged.conflicts.length ? `, ${merged.conflicts.length} conflicts` : ""}`));
   if (quota) return { ok: false, text, error: quota.error };
   if (!results.some((r) => r.ok)) return { ok: false, text, error: results.map((r) => `子代理 ${r.i}：${String(r.error ?? "").split("\n")[0]}`).join("；") };
@@ -2207,7 +2243,7 @@ if (step === 0) {
 while (Math.ceil(step / 2) <= maxRounds) {
   const round = Math.ceil(step / 2); // step 1,2 → 第 1 輪；3,4 → 第 2 輪
   if (step % 2 === 1) {
-    nextSubtasks = workerPool().length > 1 ? parseSubtasks(fromLead, workerPool().length) : [];
+    nextSubtasks = splitSlots().length >= 2 ? parseSubtasks(fromLead, 12) : [];
     fromCoder = (await turn("coder", "code", () => codePrompt(fromLead, round), round)).text;
   } else {
     const r = await turn("lead", "review", () => reviewPrompt(fromCoder, round), round);

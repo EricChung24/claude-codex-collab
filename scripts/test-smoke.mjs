@@ -8,6 +8,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { mergeTasks, parseTasks } from "../lib/pm.mjs";
+import { planSlices } from "../lib/workers.mjs";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 let failed = 0;
@@ -22,8 +23,18 @@ const merged = mergeTasks(first, parseTasks("- [x] A01 登入\n- [ ] A02 首頁�
 ok(merged.map((t) => t.id).join(",") === "A01,A02,B01,A03", `案號不重排、新需求接 A03（${merged.map((t) => t.id).join(",")}）`);
 ok(merged[0].done === true, "打勾有記住");
 
+// 1b. 設了子代理就一定分工：AI 沒拆、拆太少、拆太多，都整理成剛好的份數
+const open3 = [{ id: "A01", text: "頁面", done: false }, { id: "A02", text: "日期", done: false }, { id: "A03", text: "說明", done: true }];
+const s0 = planSlices([], 3, open3, false);
+ok(s0.length === 3 && s0[0].title.startsWith("A01") && s0[1].title.startsWith("A02") && s0[2].from === "helper", `沒拆：照任務清單分，不夠補幫手（${s0.map((x) => x.title).join("｜")}）`);
+const s1 = planSlices([{ title: "A01 a", files: ["a"] }, { title: "A02 b", files: ["b"] }, { title: "A03 c", files: ["c", "d"] }, { title: "A04 d", files: [] }], 2, [], false);
+ok(s1.length === 2 && s1.map((x) => x.title).join("").includes("A04"), `拆太多：併成 2 份，沒有漏（${s1.map((x) => x.title).join("｜")}）`);
+const s2 = planSlices([], 2, [], true);
+ok(s2.length === 2 && s2[0].from === "main" && /^[\x00-\x7f]+$/.test(s2.map((x) => x.title + x.detail).join("")), "什麼都沒有：主要實作＋幫手（英文模式全英文）");
+ok(planSlices([{ title: "A01 x", files: [] }], 4, open3, false).length === 4, "拆太少：補到 4 份");
+
 // 2. 整個流程（假 AI）：一次 Claude 分 2 個、Codex 分 1 個子代理；一次 Gemini 當規劃、也分子代理
-async function fullRun(label, extra, wantAgents) {
+async function fullRun(label, extra, wantAgents, opts = {}) {
   const tmp = mkdtempSync(path.join(os.tmpdir(), "socollab-smoke-"));
   const ws = path.join(tmp, "ws");
   const code = await new Promise((resolve) => {
@@ -46,6 +57,12 @@ async function fullRun(label, extra, wantAgents) {
   const journal = existsSync(path.join(ws, ".collab", "journal.jsonl")) ? readFileSync(path.join(ws, ".collab", "journal.jsonl"), "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
   const ws0 = journal.find((e) => e.type === "workers_start");
   ok(ws0 && wantAgents.every((a) => ws0.agents?.includes(a)), `${label}：子代理有 ${wantAgents.join("、")}（${ws0?.agents?.join("、") ?? "沒有"}）`);
+  // 每一棒實作都有分工（不是只有第一輪）
+  const codeTurns = journal.filter((e) => e.type === "turn_start" && e.role === "code").length;
+  const splits = journal.filter((e) => e.type === "workers_start");
+  ok(codeTurns > 0 && splits.length === codeTurns, `${label}：每一棒實作都分工（實作 ${codeTurns} 棒、分工 ${splits.length} 次）`);
+  if (opts.parts) ok(splits.every((e) => e.subtasks.length === opts.parts), `${label}：每次都分成 ${opts.parts} 份（${splits.map((e) => e.subtasks.length).join("、")}）`);
+  if (opts.main) ok(splits.every((e) => e.main?.[0] === true && e.main.filter(Boolean).length === 1), `${label}：只設 1 個子代理時，主代理本人也做一份`);
   const reports = existsSync(path.join(ws, ".collab", "reports")) ? readdirSync(path.join(ws, ".collab", "reports")) : [];
   const pdf = reports.find((f) => f.endsWith(".pdf"));
   ok(!!pdf && readFileSync(path.join(ws, ".collab", "reports", pdf)).subarray(0, 5).toString() === "%PDF-", `${label}：PDF 結案報告產生了`);
@@ -53,7 +70,8 @@ async function fullRun(label, extra, wantAgents) {
   rmSync(tmp, { recursive: true, force: true });
   return journal;
 }
-await fullRun("Claude＋Codex", ["--claude-workers", "2", "--codex-workers", "1"], ["Claude", "Codex"]);
+await fullRun("Claude＋Codex", ["--claude-workers", "2", "--codex-workers", "1"], ["Claude", "Codex"], { parts: 3 });
+await fullRun("只設 1 個子代理", ["--codex-workers", "1"], ["Codex"], { parts: 2, main: true });
 const gj = await fullRun("Gemini 規劃＋Codex 實作", ["--lead", "gemini", "--coder", "codex", "--gemini-workers", "2", "--codex-workers", "1"], ["Gemini", "Codex"]);
 ok(gj.some((e) => e.type === "turn_start" && e.agent === "Gemini" && e.role === "plan") || gj.some((e) => e.agent === "Gemini" && e.role === "plan"), "Gemini 有接規劃那一棒");
 
