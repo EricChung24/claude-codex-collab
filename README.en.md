@@ -8,8 +8,17 @@
 <p align="center"><a href="README.md">繁體中文</a> | <b>English</b></p>
 
 <p align="center"><b>SoCollab: let Claude Code, Codex and Gemini finish the job together</b><br>
-A terminal-AI collaboration tool: one plans and reviews, the other writes the code, and they keep going until the work passes review. The interface comes in Traditional Chinese and English.<br>
-<a href="#how-to-use-it-quick-start">How to use</a> ・ <a href="https://ericchung24.github.io/socollab/">Live demo</a> ・ <a href="#contributing">Contributing</a> ・ <a href="LICENSE">MIT License</a></p>
+<i>One plans and reviews, the other builds, and they take turns until the work passes.</i></p>
+
+<p align="center">
+  <a href="LICENSE"><img alt="MIT license" src="https://img.shields.io/badge/license-MIT-7c6cf2?style=flat-square"></a>
+  <img alt="Node.js 20 or newer" src="https://img.shields.io/badge/node-%E2%89%A520-3fb68b?style=flat-square">
+  <img alt="Zero dependencies" src="https://img.shields.io/badge/dependencies-0-4b8df8?style=flat-square">
+  <img alt="macOS, Windows, Linux" src="https://img.shields.io/badge/platform-macOS%20%7C%20Windows%20%7C%20Linux-f08a4b?style=flat-square">
+  <img alt="Interface: Traditional Chinese and English" src="https://img.shields.io/badge/UI-%E7%B9%81%E4%B8%AD%20%7C%20English-c56cf0?style=flat-square">
+</p>
+
+<p align="center"><a href="https://ericchung24.github.io/socollab/en.html">Intro page</a> ・ <a href="https://ericchung24.github.io/socollab/demo-en.html">Live demo</a> ・ <a href="#how-to-use-it-quick-start">How to use</a> ・ <a href="#contributing">Contributing</a> ・ <a href="CHANGELOG.en.md">Changelog</a></p>
 
 <p align="center">
   <picture>
@@ -23,9 +32,40 @@ A terminal-AI collaboration tool: one plans and reviews, the other writes the co
 
 One command gets terminal AIs (**Claude Code**, **OpenAI Codex** and **Google Gemini CLI**) working toward the same goal, and a **browser dashboard** shows you what each of them is doing in real time.
 
-**See it first:** [Live demo](https://ericchung24.github.io/socollab/) (a replay of a real recorded demo run; nothing to install, works on a phone too; you can download a sample PDF close-out report from the top right).
+**See it first:** the [intro page](https://ericchung24.github.io/socollab/en.html) explains it on one page; the [live demo](https://ericchung24.github.io/socollab/demo-en.html) replays a real recorded demo run. Nothing to install, it works on a phone too, and you can download a sample PDF close-out report from the top right.
 
-> The app's interface, messages and PDF report can be switched to English with the 中／EN button at the top right (or `--lang en`); your choice is remembered. Some screenshots and quoted button names below are from the Chinese interface.
+> The app's interface, messages and PDF report can be switched to English with the 中／EN button at the top right (or `--lang en`); your choice is remembered. A few quoted button names further down are from the Chinese interface.
+
+### Supported AIs
+
+| AI | Character | Terminal tool to install first | Plan & review | Build | Sub-agents | PM |
+| --- | --- | --- | :---: | :---: | :---: | :---: |
+| **Claude Code** | Orange octopus | `npm i -g @anthropic-ai/claude-code` | ✓ | ✓ | ✓ | ✓ |
+| **OpenAI Codex** | Little cloud | `npm i -g @openai/codex` | ✓ | ✓ | ✓ | ✓ |
+| **Google Gemini CLI** | Purple star | `npm i -g @google/gemini-cli` | ✓ | ✓ | ✓ | ✓ |
+
+<sub>It uses the accounts you are already signed in with; SoCollab never reads or stores any password or key. Gemini CLI needs a paid Google AI plan; see [What it can do](#what-it-can-do).</sub>
+
+### Screenshots
+
+<table>
+  <tr>
+    <td width="50%"><img src="docs/screens/dashboard-en.jpg" alt="Dashboard: Codex building, with two sub-agents working alongside"></td>
+    <td width="50%"><img src="docs/screens/switch-en.jpg" alt="Dashboard: Codex is out of quota, Claude takes over building and splits off three sub-agents"></td>
+  </tr>
+  <tr>
+    <td><b>Dashboard</b>: plan and review on the left, building on the right; see who is working and how many sub-agents they split off.</td>
+    <td><b>Automatic hand-off</b>: when Codex runs out of quota, Claude takes over with a quick transform, and the work keeps going.</td>
+  </tr>
+  <tr>
+    <td width="50%"><img src="docs/screens/launcher-en.jpg" alt="Launcher: enter the goal, pick who plans and who builds, choose sub-agents and models"></td>
+    <td width="50%"><img src="docs/screens/report-en.jpg" alt="PDF close-out report: cover, requirements traceability, development charts"></td>
+  </tr>
+  <tr>
+    <td><b>Launcher</b>: fill in the goal, pick the AIs and sub-agents with the mouse, and start with one click.</td>
+    <td><b>PDF close-out report</b>: every requirement has a case ID, with a traceability table, timeline and charts.</td>
+  </tr>
+</table>
 
 ## How to use it (quick start)
 
@@ -706,13 +746,15 @@ socollab\
 ├─ lib\fontserve.mjs       Serves the Huninn font to the launcher and dashboard
 ├─ lib\brand.mjs           SoCollab logo and tab icon
 ├─ lib\smooth.mjs          Smooth motion: sliding tab highlight, panels fading in, text cross-fades, round ring easing, expanding sections, language cross-fade
+├─ lib\landing.mjs         GitHub Pages intro page (the dashboard demo is embedded at the top)
 ├─ lib\icons.mjs           Interface icons (Lucide, ISC license, OK for commercial use); pages swap the emoji on buttons for these icons
 ├─ third_party\lucide\LICENSE  Full license text for the Lucide icons
 ├─ fonts\Huninn-Regular.ttf  jf open Huninn (SIL OFL 1.1); fonts\OFL.txt is its license
 ├─ fonts\SpaceGrotesk-*.ttf, JetBrainsMono-*.ttf  fonts for English text and numbers (SIL OFL 1.1); licenses in fonts\OFL-*.txt
 ├─ assets\                 SoCollab logo (brand assets, not covered by the MIT license)
 ├─ dashboard-preview.html  Dashboard demo (replays a demo run as soon as it opens)
-├─ docs\index.html         The same demo, for GitHub Pages (docs\report.pdf is a sample PDF report)
+├─ docs\index.html         GitHub Pages intro page (en.html is the English one)
+├─ docs\demo.html          The same demo, for GitHub Pages (demo-en.html in English; docs\report.pdf is a sample PDF report)
 ├─ scripts\build-pages.mjs Regenerates docs\ (runs a demo run and takes its report and PDF)
 ├─ scripts\test-stop.mjs   Tests that "stop" really closes the whole process tree
 ├─ scripts\contrib-octopus.mjs  Draws the octopus animation at the top of the README (.github\workflows\octopus.yml runs it daily)
