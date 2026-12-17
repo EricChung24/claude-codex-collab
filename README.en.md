@@ -704,6 +704,8 @@ socollab\
 ├─ lib\ttf.mjs             Reads TrueType fonts and keeps only the characters used (for the PDF and demo page)
 ├─ lib\fontserve.mjs       Serves the Huninn font to the launcher and dashboard
 ├─ lib\brand.mjs           SoCollab logo and tab icon
+├─ lib\icons.mjs           Interface icons (Lucide, ISC license, OK for commercial use); pages swap the emoji on buttons for these icons
+├─ third_party\lucide\LICENSE  Full license text for the Lucide icons
 ├─ fonts\Huninn-Regular.ttf  jf open Huninn (SIL OFL 1.1); fonts\OFL.txt is its license
 ├─ fonts\SpaceGrotesk-*.ttf, JetBrainsMono-*.ttf  fonts for English text and numbers (SIL OFL 1.1); licenses in fonts\OFL-*.txt
 ├─ assets\                 SoCollab logo (brand assets, not covered by the MIT license)
@@ -813,3 +815,4 @@ Everyone is welcome to help build SoCollab! Bug reports, ideas, doc fixes and co
 - The font used in the interface and PDF, **jf open Huninn (粉圓)**: Copyright 2025 The Huninn Project Authors (https://github.com/justfont/Huninn), licensed under the [SIL Open Font License 1.1](fonts/OFL.txt) and bundled in `fonts/`. The demo page's `docs/font/huninn.ttf` is a subset keeping only the characters used, under the same license.
 - English text font **Space Grotesk** (Copyright 2020 The Space Grotesk Project Authors, https://github.com/floriankarsten/space-grotesk) and number and code font **JetBrains Mono** (Copyright 2020 The JetBrains Mono Project Authors, https://github.com/JetBrains/JetBrainsMono): both under the SIL Open Font License 1.1, with licenses in [fonts/OFL-SpaceGrotesk.txt](fonts/OFL-SpaceGrotesk.txt) and [fonts/OFL-JetBrainsMono.txt](fonts/OFL-JetBrainsMono.txt). The sg-*.ttf and jbm-*.ttf files in `docs/font/` are the same fonts.
 - The little octopus and little cloud are original characters drawn for this project, not official Anthropic or OpenAI logos.
+- The small icons on buttons, statuses and features come from **[Lucide](https://lucide.dev)** (lucide-static 1.93.0): Copyright (c) 2026 Lucide Icons and Contributors, under the ISC license, free for commercial use; a few of them come from Feather (Copyright (c) 2013-present Cole Bemis, MIT license). The full license is in [third_party/lucide/LICENSE](third_party/lucide/LICENSE), and a copy ships in the pages' CSS. These are only general interface icons: the SoCollab name, logo and pixel characters are unchanged and are not Lucide's.

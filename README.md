@@ -698,6 +698,8 @@ socollab\
 ├─ lib\ttf.mjs            讀 TrueType 字型、只留用到的字（PDF 和展示頁用）
 ├─ lib\fontserve.mjs      把粉圓體提供給啟動頁和儀表板
 ├─ lib\brand.mjs          SoCollab 的 logo 和分頁圖示
+├─ lib\icons.mjs          介面小圖示（Lucide，ISC 授權，可商用），網頁會把按鈕上的 emoji 換成這套圖示
+├─ third_party\lucide\LICENSE  Lucide 圖示的授權全文
 ├─ fonts\Huninn-Regular.ttf  jf open 粉圓（SIL OFL 1.1），fonts\OFL.txt 是它的授權
 ├─ fonts\SpaceGrotesk-*.ttf、JetBrainsMono-*.ttf  英文和數字用的字型（SIL OFL 1.1），授權在 fonts\OFL-*.txt
 ├─ assets\                SoCollab 的 logo（品牌素材，不在 MIT 授權範圍內）
@@ -806,3 +808,4 @@ SoCollab 歡迎大家一起來做！不管是回報問題、提想法、改文�
 - 介面和 PDF 用的字型 **jf open 粉圓（Huninn）**：Copyright 2025 The Huninn Project Authors (https://github.com/justfont/Huninn)，以 [SIL Open Font License 1.1](fonts/OFL.txt) 授權，一起附在 `fonts/`。展示頁的 `docs/font/huninn.ttf` 是它只留用到的字的版本，授權同上。
 - 英文字型 **Space Grotesk**（Copyright 2020 The Space Grotesk Project Authors，https://github.com/floriankarsten/space-grotesk）和數字與程式碼字型 **JetBrains Mono**（Copyright 2020 The JetBrains Mono Project Authors，https://github.com/JetBrains/JetBrainsMono）：都以 SIL Open Font License 1.1 授權，授權檔是 [fonts/OFL-SpaceGrotesk.txt](fonts/OFL-SpaceGrotesk.txt) 和 [fonts/OFL-JetBrainsMono.txt](fonts/OFL-JetBrainsMono.txt)。`docs/font/` 裡的 sg-*.ttf、jbm-*.ttf 是同樣的字型。
 - 小章魚和小雲朵是這個專案自己畫的原創角色，不是 Anthropic 或 OpenAI 的官方 logo。
+- 按鈕、狀態和功能旁邊的小圖示來自 **[Lucide](https://lucide.dev)**（lucide-static 1.93.0）：Copyright (c) 2026 Lucide Icons and Contributors，以 ISC 授權，可以免費商用；其中幾個圖示來自 Feather（Copyright (c) 2013-present Cole Bemis，MIT 授權）。授權全文在 [third_party/lucide/LICENSE](third_party/lucide/LICENSE)，網頁的 CSS 裡也附一份。這些圖示只是一般介面圖示，SoCollab 的名稱、logo 和像素角色都沒有換，也不是 Lucide 的。

@@ -102,4 +102,4 @@ The English interface comes from the phrase table in `lib/i18n-en.mjs`, one line
 
 ## License
 
-Contributions are released under the [MIT License](LICENSE). The SoCollab name and logo (`assets/`) are the project owner's brand and are not covered by the MIT license; the Huninn font is under SIL OFL 1.1 (see `fonts/OFL.txt`).
+Contributions are released under the [MIT License](LICENSE). The SoCollab name and logo (`assets/`) are the project owner's brand and are not covered by the MIT license; the Huninn font is under SIL OFL 1.1 (see `fonts/OFL.txt`); the interface icons are Lucide (ISC, see `third_party/lucide/LICENSE`). To add a new small icon, pick one from Lucide and add it to `lib/icons.mjs`; please don't use icons with unclear licenses.
