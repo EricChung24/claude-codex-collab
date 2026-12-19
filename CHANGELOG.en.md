@@ -4,6 +4,11 @@
 
 What changed in each SoCollab version, newest first. For installing and using it, see the [README](README.en.md).
 
+## v0.19.1
+
+- Fixed a wrong role guess: an English title like "Show today's date" was taken as "docs" (because "Show today" hides "how to"). Role guessing now only counts how-to, form, auth and unit as whole words.
+- In English mode, the tooltip on module labels is in English too.
+
 ## v0.19.0
 
 - **Case IDs grouped by feature into modules: A01, B01, C01 …**: the planning AI now groups the task list by feature into modules. Each module gets a letter and its own numbering from 01, for example "A Screens & front end" has A01 and A02, "B Back end & API" has B01, and "C Data & storage" has C01. B03 means item 3 of module B.
