@@ -31,6 +31,7 @@ import { findWebRoot, publishPreview, publishTools, startPreview } from "./lib/p
 import { withArchDiagram } from "./lib/archdiagram.mjs";
 import { ARCH_ROUND, CLARIFY_ROUNDS, idRule, chatPrompt, clarifyPrompt, learnPrompt, milestonePrompt, mergeTasks, mockPm, parseChat, parseClarify, parseTasks, stripFenced, taskBlock } from "./lib/pm.mjs";
 import { fmtDateTime } from "./lib/lang.mjs";
+import { saveAttachment } from "./lib/attach.mjs";
 import { MAX_WORKERS, SUBTASK_ASK, copyWorkspace, mergeBack, parseSubtasks, planSlices, releaseAll, workerPrompt, workerRoot } from "./lib/workers.mjs";
 import { BUILTIN_SECRET_FILES, SECRET_FILE_EXCEPTIONS, SECRET_RULES_EN, SECRET_RULES_ZH, redact, scanChangedFiles, secretRules } from "./lib/secrets.mjs";
 
@@ -856,6 +857,16 @@ function addNote(text, to = "next", source = "儀表板") {
   console.log(c("\x1b[35m", `✎ 收到插話（${source}，給${to === "next" ? "下一棒" : to}）：${text.split("\n")[0].slice(0, 80)}`));
   return { ok: true, id };
 }
+/** 插話附件：存到 .collab/attachments/，回傳相對路徑，讓頁面寫進插話裡 */
+function attachFile(name, buf) {
+  if (!LIVE.has(status)) return { ok: false, error: L("任務已經結束了", "The task has already ended") };
+  const out = saveAttachment(workspace, name, buf, { lang: uiLang });
+  if (out.ok) {
+    journal.write({ type: "attachment", runId, path: out.path, size: out.size });
+    console.log(c("\x1b[35m", L(`📎 收到附件：${out.path}（${Math.ceil(out.size / 1024)} KB）`, `📎 Got an attachment: ${out.path} (${Math.ceil(out.size / 1024)} KB)`)));
+  }
+  return out;
+}
 /** 把還沒送出、對象符合的插話拿出來，標記成這一棒收到 */
 function takeNotes(agentName, n) {
   const mine = notes.filter((x) => x.deliveredTo == null && (x.to === "next" || x.to === agentName));
@@ -959,7 +970,7 @@ const stopWatcher = setInterval(pollControlFiles, 700);
 let dash = null;
 if (!v["no-dashboard"]) {
   const port = Number.parseInt(v.port, 10) || 7788;
-  const handlers = { getState: publicState, onStop: requestStop, onPause: setPause, onNote: (text, to) => addNote(text, to), getDiff, getPrompt, getReport: reportHtml, getReportPdf: reportPdf, onApproval: decideApproval, onSwitch: decideSwitch, onSwitchBack: requestSwitchBack, getShot, onPm: askPm, onSpec: specInput, onMilestone: milestoneInput, getDoc, onLearn: setLearn, onLang: (l) => { const n = normLang(l); if (!n) return { ok: false, error: L("lang 要是 zh 或 en", "lang must be zh or en") }; uiLang = n; process.env.SOCOLLAB_LANG = n; switchRulesLang(); return saveLang(n); } };
+  const handlers = { getState: publicState, onStop: requestStop, onPause: setPause, onNote: (text, to) => addNote(text, to), onAttach: attachFile, getDiff, getPrompt, getReport: reportHtml, getReportPdf: reportPdf, onApproval: decideApproval, onSwitch: decideSwitch, onSwitchBack: requestSwitchBack, getShot, onPm: askPm, onSpec: specInput, onMilestone: milestoneInput, getDoc, onLearn: setLearn, onLang: (l) => { const n = normLang(l); if (!n) return { ok: false, error: L("lang 要是 zh 或 en", "lang must be zh or en") }; uiLang = n; process.env.SOCOLLAB_LANG = n; switchRulesLang(); return saveLang(n); } };
   dash = await startDashboard({ port, lan: v.lan, ...handlers });
   if (dash.error) dash = await startDashboard({ port: 0, lan: v.lan, ...handlers });
   if (dash.error) {
