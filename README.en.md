@@ -297,6 +297,7 @@ At most 3 rounds of "build → review" (change it with `--rounds`). To swap role
 - **Browser dashboard**: see live who is working, how far along it is and whether you're needed. Every turn's output, the lines it changed and the split table are there.
 - **Version control**: every turn that changes files saves a version point; press "🕘 Versions" to see what each version changed and roll back when needed (the current state is saved first, so you can undo it). Stored in the project's own `.collab`; your git is never touched and nothing is pushed.
 - **Branch graph**: press "🌿 Branches" to see one commit per row, like VS Code, with colored lines for branches and merges and small labels for branch names, tags and HEAD. Click a row to see the files it changed and the line-by-line diff. Switch between the project's own git and SoCollab version points. It's read-only: no branch switches, commits or pushes.
+- **Quality guard (off by default, opt in)**: runs tests after every build (no sign-off until they pass), flags changes to another module's files, finds duplicate code and asks the AIs for lean code.
 - **AIs pick their own skills (off by default, opt in)**: while planning, the AI checks which skills (how-to guides) the project and your computer have, gives each task one, and the AI doing it gets the guide; missing ones are only looked up in trusted sources, scanned for risk and license, and installed after you press Install on the dashboard.
 - **No setting up again after an update**: accounts, the launcher's choices, picked models, saved templates and the launcher's access code live in `.claude-codex-collab` in your home folder, so `git pull` or a new ZIP never loses them; templates and models old versions kept in the program folder move over the first time you open it. `node collab.mjs where` shows where they are.
 - **API key mode (optional)**: if you have no plan and only an API key, one AI can use the key instead. The key goes into your computer's own safe, the screen only shows its last 4 characters, and a usage limit stops the run when reached.
@@ -795,6 +796,32 @@ node collab.mjs skill remove pdf -w .\my-app        # remove one SoCollab instal
 ```
 
 Good to know: when a skill goes to an AI it's wrapped with a note to follow its method toward the goal and to stop and report if it asks to go online, read secrets or run a bundled script; up to 4,000 characters each. Each skill has its own license, so check it before use (for example, whether commercial use is allowed).
+
+### Quality guard: fixing B doesn't break A (optional)
+
+**Off by default**, so the flow stays as before. To use it, pick "On" for "Quality guard" on the launcher, or add `--guard` (the choice is remembered).
+
+Once on, SoCollab does three things after every build turn. The results go to the reviewing AI and show on each turn's card on the dashboard:
+
+1. **Runs tests**: first the tests of the modules this turn touched, then the whole suite. If none is set, it looks for `package.json` `test`, pytest, `go test` or `cargo test`. **If the tests fail, an APPROVED from the reviewer doesn't count**; the builder gets the failing output to fix, and you can also roll back with Versions.
+2. **Flags cross-module changes**: if a turn working on module A changed module B's files, it's flagged so the reviewer checks that B still works and its interface didn't change.
+3. **Finds duplicate code**: the same few lines in two places go to the reviewer to decide whether they should become one shared function.
+
+The builder also gets "lean code" rules: reuse first, only what was asked, small changes, no extra packages.
+
+Which files, interface and test command each module owns live in `.collab/MODULES.md`. The planning AI fills them in, and you can edit them:
+
+```text
+All tests: npm test
+A Screens & front end
+  Files: src/ui/**, index.html
+  Interface: renderPage(data)
+  Test: npm run test:ui
+B Back end & API
+  Files: src/api/**
+```
+
+Good to know: tests run in your workspace with key and password environment variables removed, up to 5 minutes each (change it with `--test-timeout 300`). To keep the checks but not run tests, add `--no-tests`. The checks add a little time to each turn (depending on your tests); they don't make the AIs several times faster, they make them break less.
 
 ### Do accounts and settings survive an update?
 

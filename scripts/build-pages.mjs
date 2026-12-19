@@ -86,6 +86,18 @@ function seedSkills(ws, lang) {
   return src;
 }
 
+// 展示用的測試：package.json 的 test 檢查 index.html 有沒有標題和今天日期（第一輪沒日期會沒過，第二輪才過）
+function seedTests(ws, lang) {
+  const zh = lang !== "en";
+  writeFileSync(path.join(ws, "package.json"), JSON.stringify({ name: "hello-date", private: true, scripts: { test: "node check-date.mjs" } }, null, 2) + "\n", "utf8");
+  writeFileSync(path.join(ws, "check-date.mjs"), `import { existsSync, readFileSync } from "node:fs";
+const html = existsSync("index.html") ? readFileSync("index.html", "utf8") : "";
+const checks = [[/<h1>/.test(html), ${JSON.stringify(zh ? "有標題" : "has a title")}], [/toLocaleDateString|Intl\\.DateTimeFormat/.test(html), ${JSON.stringify(zh ? "顯示今天日期" : "shows today's date")}]];
+for (const [ok, what] of checks) console.log((ok ? "✓ " : "✗ ") + what);
+process.exit(checks.every(([ok]) => ok) ? 0 : 1);
+`, "utf8");
+}
+
 async function runDemo(lang) {
   const d = DEMO[lang];
   const ws = path.join(tmp, "demo-" + lang);
@@ -94,8 +106,9 @@ async function runDemo(lang) {
   writeFileSync(path.join(ws, ".collab", "PRD.md"), d.prd.join("\n"), "utf8");
   seedGit(ws, lang);
   const skillSrc = seedSkills(ws, lang);
+  seedTests(ws, lang);
   // 展示：Claude、Codex、Gemini 各分 1 個子代理；第 6 棒 Codex「沒額度」，自動換 Claude 接手
-  const child = spawn(process.execPath, [path.join(root, "collab.mjs"), "--mock", "--no-open", "--auto-close", "--auto-switch", "--learn", "--skills", "--lang", lang, "--claude-workers", "1", "--codex-workers", "1", "--gemini-workers", "1", "--port", String(d.port), "-w", ws, d.goal], {
+  const child = spawn(process.execPath, [path.join(root, "collab.mjs"), "--mock", "--no-open", "--auto-close", "--auto-switch", "--learn", "--skills", "--guard", "--lang", lang, "--claude-workers", "1", "--codex-workers", "1", "--gemini-workers", "1", "--port", String(d.port), "-w", ws, d.goal], {
     cwd: tmp,
     env: { ...process.env, SOCOLLAB_LANG: lang, COLLAB_MOCK_DELAY: "600", COLLAB_MOCK_QUOTA: "Codex:6", COLLAB_DASH_LINGER_MS: "0", COLLAB_WORKER_DIR: path.join(tmp, "workers-" + lang), COLLAB_TEST_SKILL_SOURCE: skillSrc, NO_COLOR: "1" },
     stdio: ["ignore", "pipe", "inherit"],
