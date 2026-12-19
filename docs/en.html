@@ -139,7 +139,7 @@ a { color: inherit; }
 .nav .links a:hover { color: var(--ink); }
 .nav .lang { display: inline-flex; align-items: center; gap: 6px; }
 .btn { display: inline-flex; align-items: center; gap: 8px; border-radius: 999px; text-decoration: none; font-weight: 600; white-space: nowrap; transition: transform .2s var(--ease), box-shadow .2s, background .2s; }
-.btn.small { height: 36px; padding: 0 16px; font-size: 14px; background: var(--fg); color: var(--bg) !important; }
+.btn.small { height: 36px; padding: 0 16px; font-size: 14px; }
 .btn.main { height: 52px; padding: 0 26px; font-size: 16px; background: linear-gradient(180deg, var(--on-accent), var(--fg)); color: var(--bg); box-shadow: 0 0 0 1px color-mix(in oklab, var(--fg) 50%, transparent) inset, 0 10px 40px -8px color-mix(in oklab, var(--accent) 55%, transparent); }
 .btn:hover { transform: translateY(-1px); }
 .btn.main:hover { box-shadow: 0 0 0 1px color-mix(in oklab, var(--fg) 60%, transparent) inset, 0 14px 50px -8px color-mix(in oklab, var(--accent) 75%, transparent); }
@@ -404,7 +404,7 @@ footer nav a { text-decoration: none; } footer nav a:hover { color: var(--ink); 
       <a class="hide-s" href="https://github.com/EricChung24/socollab" aria-label="GitHub">GitHub</a>
       <button class="theme-btn" type="button" data-theme-toggle>Theme: auto</button>
       <a class="lang" href="index.html" data-lang="zh-Hant" aria-label="Switch to Traditional Chinese"><span class="ico ico-globe" aria-hidden="true"></span>Chinese</a>
-      <a class="btn small" href="#get">Get started</a>
+      <a class="btn small primary" href="#get">Get started</a>
     </nav>
   </div>
 </header>
