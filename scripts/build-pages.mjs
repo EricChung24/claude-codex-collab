@@ -6,7 +6,7 @@
 //
 //   node scripts/build-pages.mjs
 import { spawn, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { appendFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -58,7 +58,9 @@ function seedGit(ws, lang) {
     if (step[0] === "merge") { if (on !== "main") git("checkout", "-q", "main"); on = "main"; git("merge", "-q", "--no-ff", step[1], "-m", step[2]); continue; }
     if (on !== step[0]) git("checkout", "-q", step[0]);
     on = step[0];
-    writeFileSync(path.join(ws, "notes-" + (++k) + ".md"), step[1] + "\n", "utf8");
+    const file = ["README.md", "docs/how-to.md", "src/date.js", "src/page.js", "tests/date.test.js", "src/theme.css", "src/page.js"][k++ % 7];
+    mkdirSync(path.dirname(path.join(ws, file)), { recursive: true });
+    appendFileSync(path.join(ws, file), (file.endsWith(".js") ? "// " : file.endsWith(".css") ? "/* " : file.endsWith(".html") ? "<!-- " : "- ") + step[1] + (file.endsWith(".css") ? " */" : file.endsWith(".html") ? " -->" : "") + "\n", "utf8");
     git("add", "-A");
     git("commit", "-q", "-m", step[1]);
   }
