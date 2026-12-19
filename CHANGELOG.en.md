@@ -4,6 +4,14 @@
 
 What changed in each SoCollab version, newest first. For installing and using it, see the [README](README.en.md).
 
+## v0.25.0
+
+- **Quality guard (fixing B doesn't break A), off by default**: it only runs if you pick "On" for "Quality guard" on the launcher or add `--guard`; when off, the flow is the same as v0.24.1.
+- **Tests after every build**: first the tests of the modules the turn touched, then the whole suite (`npm test`, pytest, `go test` or `cargo test` are found automatically, or "All tests" in `.collab/MODULES.md`). If they fail, an APPROVED from the reviewer doesn't count, and the failing output goes to the builder to fix.
+- **Files and interface per module**: under each module in `.collab/MODULES.md` you can write "Files", "Interface" and "Test", and the planning AI fills them in. Changes to another module's files are flagged as cross-module changes.
+- **Duplicate code and lean code**: code that appears the same in two places goes to the reviewer; the builder gets lean-code rules (reuse first, only what was asked, small changes, no extra packages). Each turn's card on the dashboard has "🧪 Tests" and "⧉ Duplicates" to open.
+- Tests run in the workspace with key and password environment variables removed; `--no-tests` skips them and `--test-timeout` sets the time limit per test.
+
 ## v0.24.1
 
 - **Skills are now off by default**: unless you turn them on, the plan, split table, task list and dashboard show no skill fields, buttons or hints, and the flow is the same as v0.23.1.

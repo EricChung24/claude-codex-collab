@@ -39,7 +39,8 @@ import { MAX_WORKERS, SUBTASK_ASK, copyWorkspace, mergeBack, parseSubtasks, plan
 import { gitAvailable, initVersions, listVersions, resolveVersion, restoreVersion, saveVersion } from "./lib/versions.mjs";
 import { gitApi, gitSnapshot } from "./lib/gitgraph.mjs";
 import { installSkill, installedSkills, listSkills, parseSuggest, removeSkill, searchSkills, skillAsk, skillBodies, skillsInText } from "./lib/skills.mjs";
-import { ensureModules, modulesFileText, modulesRule, nextLetter, parseModules, parseModulesFile, subLabels } from "./lib/modules.mjs";
+import { ensureModules, idsIn, letterOf, modulesFileText, modulesRule, nextLetter, parseModules, parseModulesFile, subLabels } from "./lib/modules.mjs";
+import { crossModule, detectTestCmd, findDupes, guardReport, leanReviewAsk, leanRules, parseAllTests, runTest, testPlan, touchedModules } from "./lib/quality.mjs";
 import { BUILTIN_SECRET_FILES, SECRET_FILE_EXCEPTIONS, SECRET_RULES_EN, SECRET_RULES_ZH, redact, scanChangedFiles, secretRules } from "./lib/secrets.mjs";
 
 const PKG_VERSION = (() => {
@@ -95,6 +96,8 @@ const HELP = `
   --prd <檔案>               餵 PRD（需求文件：md、txt、docx、pdf、pptx、html）：PM 讀完整理成規格書和任務清單，
                              你確認後才開工（會自動用規格書模式；沒寫目標就用 PRD 的標題）
   --spec                     規格書模式：PM 先細問、列選項讓你選，你按「照規格書開發」才開工（要開儀表板）
+  --guard                    打開「品質守門」：每一棒實作完跑測試（沒過不能驗收）、標出跨模組修改、找重複程式碼、要求 AI 寫精簡（預設關閉）
+    --no-tests               品質守門打開時，不自動跑測試；--test-timeout 300 每個測試最多幾秒
   --skills                   打開「AI 自己挑 skill」（預設關閉，流程和原本一樣；啟動頁也有這個開關）
   --learn                    學習模式：每一棒做完，PM 用白話解說改了什麼、為什麼這樣做（會多用一些額度；儀表板也能開關）
   --auto-close               做到一個段落時，PM 說明完成果就自動結案（預設等你按「結案」或交代下一步）
@@ -191,6 +194,8 @@ Options:
   --prd <file>               Feed a PRD (md, txt, docx, pdf, pptx, html): the PM turns it into a spec and task list,
                              and work starts after you confirm (uses spec mode; without a goal, the PRD title is used)
   --spec                     Spec mode: the PM asks detailed questions with options; work starts when you press "Build from spec" (needs the dashboard)
+  --guard                    Turn on "quality guard": run tests after every build (no sign-off until they pass), flag cross-module changes, find duplicate code, ask for lean code (off by default)
+    --no-tests               With the guard on, don't run tests automatically; --test-timeout 300 caps each test in seconds
   --skills                   Turn on "AIs pick their own skills" (off by default, so the flow stays as before; also a switch on the launcher)
   --learn                    Learning mode: after each turn the PM explains in plain words what changed and why (uses some extra quota; can also be switched on the dashboard)
   --auto-close               At a milestone, close out automatically after the PM's summary (default: wait for "Close out" or your next step)
@@ -281,9 +286,12 @@ try {
       "auto-close": { type: "boolean", default: false },
       learn: { type: "boolean", default: false },
       skills: { type: "boolean", default: false },
+      guard: { type: "boolean", default: false },
       port: { type: "string", default: "7788" },
       "no-dashboard": { type: "boolean", default: false },
       "no-versions": { type: "boolean", default: false },
+      "no-tests": { type: "boolean", default: false },
+      "test-timeout": { type: "string", default: "300" },
       "no-open": { type: "boolean", default: false },
       "new-token": { type: "boolean", default: false },
       "api-key": { type: "string" },
@@ -631,6 +639,9 @@ if (v["check-url"]) {
   if (siteTarget) console.log(c(DIM, `網站檢查：每次實作完打開 ${siteTarget.url ?? siteTarget.file}${siteTarget.kind === "public" ? "（公開網站：只看不動）" : ""}`));
 }
 let lastSite = null; // 最近一次檢查結果，給審查看
+let lastGuard = null; // 最近一次實作完的自動檢查（測試、跨模組、重複），給審查看
+let lastFiles = []; // 最近一次拍照時工作資料夾的檔案清單（找重複用）
+let allTestsCmd = ""; // 使用者在 MODULES.md 寫的「全部測試」
 
 if (!v.mock && opts.perm === "full") {
   console.log(c("\x1b[33m", "⚡ 權限全開：兩位 AI 不會停下來問，可以改檔案、跑指令。受保護的檔案、一次刪很多檔案、緊急停止仍然有效。要保守一點：--perm workspace 或 --perm edits"));
@@ -695,6 +706,8 @@ const versionsOn = v["no-versions"] ? false : initVersions(workspace).ok;
 // ── Skill：手邊有的做法說明書、這一輪用到的、建議安裝的（裝之前一定先問你） ──
 // 預設關閉：沒加 --skills（啟動頁沒打開）時，規劃、分工、儀表板都不出現 skill，流程和以前一樣
 const skillsOn = Boolean(v.skills);
+// 品質守門（改 B 不壞 A）也是預設關閉：加 --guard（啟動頁打開）才會跑測試、標跨模組、找重複、要求精簡
+const guardOn = Boolean(v.guard);
 let skillList = [];
 function refreshSkills() {
   if (!skillsOn) return (skillList = []);
@@ -998,6 +1011,12 @@ if (v.resume) {
       const { type, runId: _r, n: _n, ...site } = e;
       if (t) t.site = site;
       lastSite = site;
+    }
+    if (e.type === "guard") {
+      const t = dashTurns.find((x) => x.n === e.n);
+      const g = { tests: e.tests, cross: e.cross, dupes: e.dupes, blocked: e.blocked };
+      if (t) t.guard = g;
+      lastGuard = g;
     }
   }
   if (ops.length > 2000) ops.splice(0, ops.length - 2000);
@@ -1406,7 +1425,7 @@ This round, please:
 1. Look at what's in the folder now.
 2. Write an implementation plan: steps, files to create or change, and acceptance criteria (what counts as done).${existsSync(specFile) ? " The plan must follow the spec (SPEC.md)." : ""}
 3. Don't change any files yourself this round.
-4. Include a task list, one item per line in the form "- [ ] A01 task" (one case ID per item), each small enough to finish in one round (if a list already exists, keep its modules and case IDs and number new items after them). ${modulesRule(modules, true)}${poolAsk()}${skillsOn ? skillAsk(refreshSkills(), true) : ""}
+4. Include a task list, one item per line in the form "- [ ] A01 task" (one case ID per item), each small enough to finish in one round (if a list already exists, keep its modules and case IDs and number new items after them). ${modulesRule(modules, true, { fields: guardOn })}${poolAsk()}${skillsOn ? skillAsk(refreshSkills(), true) : ""}
 End with a section starting "Instructions for ${coder.name}:" that says clearly what they should do.`;
   }
   const prior = doneWork.length ? "\n（這是接續之前中斷的任務，請先看交接簿和資料夾現況，在現有成果上規劃。）" : "";
@@ -1416,7 +1435,7 @@ End with a section starting "Instructions for ${coder.name}:" that says clearly 
 1. 先看看資料夾裡現在有什麼。
 2. 寫出實作計畫：步驟、要建立或修改的檔案、驗收標準（怎樣算做完）。${existsSync(specFile) ? "計畫要照規格書（SPEC.md）。" : ""}
 3. 這一輪不要自己改任何檔案。
-4. 附上任務清單，每項一行、用「- [ ] A01 任務」的格式（每項一個案號），每項小到一輪做得完（已經有清單就沿用原本的模組和案號，新的往後編）。${modulesRule(modules, false)}${poolAsk()}${skillsOn ? skillAsk(refreshSkills(), false) : ""}
+4. 附上任務清單，每項一行、用「- [ ] A01 任務」的格式（每項一個案號），每項小到一輪做得完（已經有清單就沿用原本的模組和案號，新的往後編）。${modulesRule(modules, false, { fields: guardOn })}${poolAsk()}${skillsOn ? skillAsk(refreshSkills(), false) : ""}
 最後用一段「給 ${coder.name} 的指示：」開頭的文字，清楚交代對方要做什麼。`;
 }
 
@@ -1430,7 +1449,7 @@ ${clip(lastFromLead)}
 
 Follow the instructions above and do the work in the working folder (create or change files). Don't do anything beyond the goal.
 If something half-done is already in the folder, look at it first and carry on from there instead of starting over.
-${tasks.some((t) => !t.done) ? `This round, work first on the unfinished items on the task list:\n${tasks.filter((t) => !t.done).slice(0, 8).map((t) => `- ${t.id ? t.id + " " : ""}${t.text}`).join("\n")}\n` : ""}When done, report briefly, item by item with case IDs (for example "A01 done: …", "A02 still missing: …"): which files you changed, how you checked it works, and what isn't done yet.${skillsOn ? skillBodies(skillsForTurn(lastFromLead), skillList, true) : ""}`;
+${tasks.some((t) => !t.done) ? `This round, work first on the unfinished items on the task list:\n${tasks.filter((t) => !t.done).slice(0, 8).map((t) => `- ${t.id ? t.id + " " : ""}${t.text}`).join("\n")}\n` : ""}When done, report briefly, item by item with case IDs (for example "A01 done: …", "A02 still missing: …"): which files you changed, how you checked it works, and what isn't done yet.${guardOn ? leanRules(true) : ""}${failingTests(true)}${skillsOn ? skillBodies(skillsForTurn(lastFromLead), skillList, true) : ""}`;
   return `${common(coder, lead, "實作者")}
 
 這是第 ${round} 次實作。${lead.name} 最新的${round === 1 ? "計畫" : "審查意見"}如下：
@@ -1440,7 +1459,18 @@ ${clip(lastFromLead)}
 
 請照上面的指示在工作資料夾裡動手完成（建立或修改檔案）。不要做目標以外的事。
 如果資料夾裡已經有做到一半的東西，先看清楚再接著做，不要整個重來。
-${tasks.some((t) => !t.done) ? `這一輪優先處理任務清單裡還沒完成的：\n${tasks.filter((t) => !t.done).slice(0, 8).map((t) => `- ${t.id ? t.id + " " : ""}${t.text}`).join("\n")}\n` : ""}做完後簡短回報（逐項帶案號，例如「A01 完成：…」「A02 還差：…」）：改了哪些檔案、怎麼確認它能用、還有什麼沒做到。${skillsOn ? skillBodies(skillsForTurn(lastFromLead), skillList, false) : ""}`;
+${tasks.some((t) => !t.done) ? `這一輪優先處理任務清單裡還沒完成的：\n${tasks.filter((t) => !t.done).slice(0, 8).map((t) => `- ${t.id ? t.id + " " : ""}${t.text}`).join("\n")}\n` : ""}做完後簡短回報（逐項帶案號，例如「A01 完成：…」「A02 還差：…」）：改了哪些檔案、怎麼確認它能用、還有什麼沒做到。${guardOn ? leanRules(false) : ""}${failingTests(false)}${skillsOn ? skillBodies(skillsForTurn(lastFromLead), skillList, false) : ""}`;
+}
+
+/** 上一棒的測試沒過：實作者要先修 */
+function failingTests(en) {
+  if (!guardOn) return "";
+  const bad = (lastGuard?.tests || []).filter((t) => !t.ok);
+  if (!bad.length) return "";
+  const body = bad.map((t) => `\`${t.cmd}\`\n${clip(t.out, 1500)}`).join("\n\n");
+  return en
+    ? `\n\nThese tests failed after the last build. Fix them first, without breaking other modules (the whole suite runs again after you):\n<<<Failing tests\n${body}\nFailing tests>>>`
+    : `\n\n上一次實作完，這些測試沒過。請先修好，而且不要弄壞別的模組（你做完會再跑整套）：\n<<<沒過的測試\n${body}\n沒過的測試>>>`;
 }
 
 function reviewPrompt(lastFromCoder, round) {
@@ -1452,7 +1482,7 @@ ${clip(lastFromCoder)}
 >>>
 
 ${lastSite ? `\nResult of opening the site in a real browser after the build (generated automatically; take it into account; JavaScript errors and failed loads usually need fixing):\n<<<Browser\n${siteSummary(lastSite)}\nBrowser>>>\n` : ""}
-Open the related files yourself and check them against the goal and the acceptance criteria you set. Don't change any files yourself this round.
+${guardOn ? guardReport(lastGuard ?? {}, true).replace(/^\n+/, "") : ""}Open the related files yourself and check them against the goal and the acceptance criteria you set. Don't change any files yourself this round.${guardOn ? leanReviewAsk(true) : ""}
 Include the updated task list ("- [x] A01 …" for done, "- [ ] A02 …" for not done, keeping the case IDs and the module headings) before APPROVED.
 - Give each item to fix its case ID too (for example "A02: the date format is wrong"), so ${coder.name} knows which one it is.
 - If everything meets the criteria: explain briefly why, and make the last line of your reply just the word APPROVED.
@@ -1465,7 +1495,7 @@ ${clip(lastFromCoder)}
 >>>
 
 ${lastSite ? `\n實作完之後，用真的瀏覽器打開網站檢查的結果（自動產生的，請一起考慮；JavaScript 錯誤和載入失敗通常要修）：\n<<<瀏覽器\n${siteSummary(lastSite)}\n瀏覽器>>>\n` : ""}
-請親自打開相關檔案檢查，對照目標和你先前定的驗收標準。這一輪不要自己改任何檔案。
+${guardOn ? guardReport(lastGuard ?? {}, false).replace(/^\n+/, "") : ""}請親自打開相關檔案檢查，對照目標和你先前定的驗收標準。這一輪不要自己改任何檔案。${guardOn ? leanReviewAsk(false) : ""}
 附上更新後的任務清單（「- [x] A01 …」做完的、「- [ ] A02 …」還沒做的，案號和模組標題照原本的），放在 APPROVED 之前。
 - 要修正的項目也帶案號（例如「A02：日期格式不對」），${coder.name} 才知道是哪一項。
 - 如果全部都符合：簡短說明理由，並在回覆的「最後一行」只寫 APPROVED 這個字。
@@ -1582,6 +1612,7 @@ async function runTurn(agent, role, prompt, round) {
 
   const secs = Math.round((Date.now() - dt.startedAt) / 1000);
   const after = snapshot(workspace, journal.blobDir);
+  lastFiles = Object.keys(after);
   const changes = diffSnapshots(before, after);
   const diffFile = `${runId}-${String(n).padStart(3, "0")}.json`;
   const diffStats = saveDiffs(diffFile, before, after, changes);
@@ -1590,7 +1621,9 @@ async function runTurn(agent, role, prompt, round) {
   for (const h of findProtected(changes, secretFileRules, Infinity)) if (!SECRET_FILE_EXCEPTIONS.test(h.path)) addHit({ ...h, why: L(`金鑰類檔案（${h.why.replace("符合保護規則 ", "")}）`, `key file (${h.why.replace("matches protection rule ", "")})`) });
   for (const h of scanChangedFiles(workspace, changes)) addHit(h);
   const textFile = journal.saveTurnText(runId, n, agent.name, role, res.text || "");
-  const approved = role === "review" && res.ok && lastLineIs(res.text, "APPROVED");
+  let approved = role === "review" && res.ok && lastLineIs(res.text, "APPROVED");
+  const testBlocked = guardOn && approved && Boolean(lastGuard?.tests?.some((t) => !t.ok));
+  if (testBlocked) approved = false; // 測試沒過：審查者寫了 APPROVED 也不算
   journal.write({
     type: "turn_end", runId, n, agent: agent.name, role, round,
     ok: res.ok, stopped: Boolean(res.stopped), cooled: res.cooled || undefined, exitCode: res.exitCode ?? null, secs, changes, textFile,
@@ -1602,7 +1635,9 @@ async function runTurn(agent, role, prompt, round) {
     status: res.ok ? "ok" : res.stopped ? "stopped" : res.redirected ? "redirected" : res.cooled ? "cooled" : outOfQuota ? "quota" : "failed",
     secs, exitCode: res.exitCode ?? null, changes, text: res.text, error: res.ok ? undefined : res.error, approved,
     diffFile: diffStats ? diffFile : undefined, diffStats: diffStats ?? undefined, protectedHits: hits.length ? hits : undefined,
+    testBlocked: testBlocked || undefined,
   });
+  if (testBlocked) say(L("⚠ 審查寫了 APPROVED，但測試還沒過，所以不算通過，交回去修", "⚠ The review said APPROVED, but the tests haven't passed, so it doesn't count; back to the builder"));
 
   const changedCount = changes.added.length + changes.modified.length + changes.deleted.length;
   appendFileSync(
@@ -1652,7 +1687,7 @@ async function runTurn(agent, role, prompt, round) {
     await finish("failed", "✖ 這一棒失敗了。修好問題（例如登入）後，可以用 --resume 從這一棒重新開始。");
   }
   if (role === "plan" || role === "review") updateTasks(res.text, `${agent.name}${ROLE_LABEL[role]}`);
-  return { text: res.text, approved, dt };
+  return { text: res.text, approved, testBlocked, dt };
 }
 
 /** 從規劃/審查/規格書裡拿出任務清單，併進目前的清單 */
@@ -1682,7 +1717,7 @@ const modulesFile = path.join(collabDir, "MODULES.md");
 let modulesFileSeen = "";
 function saveModulesFile() {
   if (!modules.length) return;
-  const text = modulesFileText(modules, uiLang === "en");
+  const text = modulesFileText(modules, uiLang === "en", { allTests: allTestsCmd, guard: guardOn });
   if (text === modulesFileSeen) return;
   try {
     writeFileSync(modulesFile, text, "utf8");
@@ -1697,6 +1732,7 @@ function syncModulesFile() {
   } catch {
     return;
   }
+  allTestsCmd = parseAllTests(text);
   if (!modulesFileSeen) {
     modulesFileSeen = text; // 第一次看到（例如接續之前的任務）：先記下來，之後有改才算
     const mine = parseModulesFile(text);
@@ -2746,6 +2782,7 @@ async function turn(which, role, makePrompt, round) {
     const r = await runTurn(agent, role, makePrompt(), round);
     if (r.retry) continue;
     if (role === "code" && siteTarget) await runSiteCheck(r.dt);
+    if (role === "code" && guardOn) await runGuards(r.dt);
     return r;
   }
 }
@@ -2770,6 +2807,45 @@ async function runSiteCheck(dt) {
   console.log(r.ok ? c("\x1b[32m", `✓ 頁面打得開，沒有錯誤（${r.status ?? "?"}，${r.loadMs ?? "?"} ms）`) : c("\x1b[33m", `⚠ ${r.error ? r.error : `發現 ${errs} 個錯誤、${r.badRequests?.length ?? 0} 個載入失敗`}`));
   if (r.needBrowser) console.log(c(DIM, "   這台電腦沒有可以用的瀏覽器：node collab.mjs browser install 會幫你裝"));
   appendFileSync(logMd, L(`\n### 🌐 瀏覽器檢查（第 ${dt.n} 棒之後）\n\n${siteSummary(r)}\n`, `\n### 🌐 Browser check (after turn ${dt.n})\n\n${siteSummary(r)}\n`), "utf8");
+}
+
+/**
+ * 實作完的自動檢查（改 B 不壞 A）：
+ *   跨模組修改（照 MODULES.md 的「檔案：」）、動到的模組自己的測試 + 整套回歸測試、重複的程式碼。
+ * 結果給下一棒的審查者看；測試沒過，審查寫了 APPROVED 也不算。
+ */
+async function runGuards(dt) {
+  const ch = dt.changes || { added: [], modified: [], deleted: [] };
+  const changed = ch.added.length + ch.modified.length + ch.deleted.length;
+  const letters = [...new Set([...[...idsIn(dt.text), ...(dt.workers || []).flatMap((w) => w.ids || [])].map(letterOf), ...(dt.workers || []).map((w) => w.mod)].filter(Boolean))];
+  const cross = crossModule(ch, modules, letters);
+  const t0 = Date.now();
+  const dupes = changed ? findDupes(workspace, lastFiles, [...ch.added, ...ch.modified]) : [];
+  const dupMs = Date.now() - t0;
+  let tests = [];
+  const plan = v["no-tests"] ? [] : testPlan(modules, [...new Set([...letters, ...touchedModules(ch, modules)])].sort(), allTestsCmd || detectTestCmd(workspace));
+  // 沒改檔案、上次也過了：不用再跑
+  if (plan.length && (changed || !lastGuard?.tests?.length || lastGuard.tests.some((t) => !t.ok))) {
+    banner(L(`🧪 測試：${plan.map((p) => p.cmd).join("、")}`, `🧪 Tests: ${plan.map((p) => p.cmd).join(", ")}`));
+    for (const p of plan) {
+      if (stopper.signal.aborted) break;
+      const r = await runTest(p.cmd, { cwd: workspace, timeoutMs: Math.max(10, Number(v["test-timeout"]) || 300) * 1000, signal: stopper.signal });
+      tests.push({ ...r, letter: p.letter });
+      console.log(r.ok ? c("\x1b[32m", `✓ ${p.cmd}（${r.secs} 秒）`) : c("\x1b[33m", `✗ ${p.cmd}${r.timedOut ? L("（超時）", " (timed out)") : ""}：${r.out.split("\n").slice(-3).join(" ").slice(0, 200)}`));
+    }
+  } else if (lastGuard?.tests?.length && !changed) tests = lastGuard.tests;
+  const g = { tests, cross, dupes, dupMs, letters };
+  dt.guard = g;
+  lastGuard = g;
+  journal.write({ type: "guard", runId, n: dt.n, tests, cross, dupes });
+  const bad = tests.filter((t) => !t.ok).length;
+  const lines = [];
+  if (tests.length) lines.push(bad ? L(`🧪 測試 ${tests.length - bad}/${tests.length} 通過，沒過的要先修好才能驗收`, `🧪 Tests ${tests.length - bad}/${tests.length} passed; the failing ones must be fixed before sign-off`) : L(`🧪 測試全部通過（${tests.length} 個）`, `🧪 All tests passed (${tests.length})`));
+  if (cross.length) lines.push(L(`⚠ 跨模組修改：${cross.map((x) => `${x.path}（${x.owner}）`).join("、")}`, `⚠ Cross-module changes: ${cross.map((x) => `${x.path} (${x.owner})`).join(", ")}`));
+  if (dupes.length) lines.push(L(`⧉ 疑似重複的程式碼 ${dupes.length} 處`, `⧉ ${dupes.length} possible duplicate code block${dupes.length === 1 ? "" : "s"}`));
+  for (const l of lines) console.log(c(DIM, l));
+  if (lines.length) appendFileSync(logMd, L(`\n### 實作完的自動檢查（第 ${dt.n} 棒之後）\n\n`, `\n### Automatic checks (after turn ${dt.n})\n\n`) + lines.map((l) => `- ${l}`).join("\n") + "\n", "utf8");
+  dash?.notify?.();
 }
 
 /** 模擬模式的假檢查：第一次有一個錯誤，之後都正常（看流程用） */
@@ -2828,6 +2904,7 @@ while (Math.ceil(step / 2) <= maxRounds) {
   } else {
     const r = await turn("lead", "review", () => reviewPrompt(fromCoder, round), round);
     fromLead = r.text;
+    if (r.testBlocked) fromLead += L("\n\n（SoCollab：測試還沒過，所以這一輪不算通過。請先修好沒過的測試；修不好的話，可以按「版本」退回上一個測試通過的版本。）", "\n\n(SoCollab: the tests haven't passed, so this round doesn't count as accepted. Fix the failing tests first; if that doesn't work, you can roll back to a version where they passed with Versions.)");
     if (r.approved) {
       await atMilestone(true, L(`✔ ${lead.name} 驗收通過（第 ${round} 輪）。成果在：${workspace}`, `✔ ${lead.name} accepted it (round ${round}). The result is in: ${workspace}`), round);
       continue;
