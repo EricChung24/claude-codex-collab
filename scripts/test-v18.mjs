@@ -164,6 +164,46 @@ const snap = buildSnapshot({ turns: [], docs: [] }, null, null, null, null, () =
 ok(snap.tree && snap.tree.nodes.length === scanTree(fw).nodes.length, "離線報告、展示頁也帶著檔案架構");
 for (const [k, v] of Object.entries({ FILEMAP_CSS, FILEMAP_HTML, FILEMAP_JS, CUSTOM_UI_CSS, CUSTOM_UI_HTML })) ok(!/[`]|\$\{/.test(v), `${k} 可以放進頁面樣板（沒有反引號）`);
 try { new Function(customUiJs()); ok(true, "啟動頁的自訂 AI 程式語法正確"); } catch (e) { ok(false, "啟動頁的自訂 AI 程式語法正確：" + e.message); }
+
+// ── 啟動頁：開頁就跑的那段，不能用到排在它後面才建立的東西 ──
+// v0.18.0～v0.23.0 的「＋ 自訂 AI → 加入」沒反應：自訂 AI 的程式排在開頁就跑的 adapt() 後面，
+// adapt() 叫到 aiEmb() 時 isCustomVal 還沒建立（Cannot access 'isCustomVal' before initialization），整頁的程式就停了。
+{
+  const uiEnv = { ...process.env, COLLAB_ACCOUNTS_DIR: path.join(tmp, "ui-home", "accounts") };
+  const ui = spawn(process.execPath, [path.join(ROOT, "collab.mjs"), "ui", "--no-open", "--port", "7821"], { cwd: tmp, env: uiEnv, stdio: ["ignore", "pipe", "pipe"] });
+  let uiOut = "";
+  ui.stdout.on("data", (b) => (uiOut += b));
+  ui.stderr.on("data", (b) => (uiOut += b));
+  let url = null;
+  for (let i = 0; i < 50 && !url; i++) {
+    await new Promise((r) => setTimeout(r, 200));
+    url = /http:\/\/127\.0\.0\.1:\d+\/\?t=[a-f0-9]+/.exec(uiOut)?.[0];
+  }
+  ok(!!url, "啟動頁開起來了");
+  if (url) {
+    const html = await (await fetch(url)).text();
+    const START = /\nadapt\(\); drawDevmode\(\);/;
+    const main = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].map((m) => m[1]).find((s) => START.test(s)) || "";
+    const at = main.search(START);
+    const before = main.slice(0, Math.max(at, 0)), after = main.slice(Math.max(at, 0));
+    // 排在「開頁就跑」後面才宣告的 const、let、function；前面的程式只要提到其中一個，開頁時就可能踩到還沒建立的 const
+    const late = [...after.matchAll(/^(?:const|let|(?:async\s+)?function\*?)\s+([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]);
+    const used = late.filter((n) => new RegExp("(^|[^\\w$.])" + n.replace(/\$/g, "\\$") + "(?![\\w$])").test(before));
+    ok(at > 0 && !used.length, "啟動頁開頁就跑的程式沒有用到排在後面的東西" + (used.length ? "（" + used.join("、") + "）" : at > 0 ? "" : "（找不到 adapt(); drawDevmode();）"));
+    ok(at > 0 && before.includes("const isCustomVal") && before.includes('$("cai-add").addEventListener'), "自訂 AI 的程式排在開頁就跑之前（「加入」按得動）");
+    // 「加入」走的 API：加進去、列得出來、存到 agents.json，重開也還在
+    const u = new URL(url), t = u.searchParams.get("t");
+    const post = (body) => fetch(`${u.origin}/api/agent?t=${t}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }).then((r) => r.json());
+    const added = await post({ action: "add", spec: "PageBot=pagebot-cmd-xyz run" });
+    const listed = await fetch(`${u.origin}/api/agents?t=${t}`).then((r) => r.json());
+    ok(added.ok && listed.agents.some((x) => x.name === "PageBot" && x.command === "pagebot-cmd-xyz run" && x.found === false), "啟動頁的「加入」會登記自訂 AI，列表看得到（找不到指令會標出來）");
+    ok(loadAgents(uiEnv).some((x) => x.name === "PageBot"), "啟動頁加的自訂 AI 存進 agents.json");
+    const again = await post({ action: "add", spec: "PageBot=pagebot-cmd-xyz run" });
+    ok(again.ok && loadAgents(uiEnv).filter((x) => x.name === "PageBot").length === 1, "同一位按兩次「加入」不會變兩位");
+    await post({ action: "remove", name: "PageBot" });
+  }
+  ui.kill();
+}
 const demo = readFileSync(path.join(ROOT, "docs", "demo.html"), "utf8");
 ok(demo.includes('"tree":{') && demo.includes('id="fm-open"'), "展示頁有檔案架構（改了介面記得 node scripts/build-pages.mjs）");
 
