@@ -39,6 +39,7 @@ ok(mergeTasks(parseTasks("- [ ] A01 登入\n- [ ] B01 文件"), parseTasks("- [ 
 ok(classify("寫 README 使用說明", [{ letter: "A", kind: "ui" }, { letter: "D", kind: "docs" }]) === "D" && classify("??", []) === "A", "照內容猜模組，猜不到放 A");
 ok(guessKind("登入 API 和權限") === "api" && guessKind("首頁版面和按鈕") === "ui" && guessKind("資料庫 schema") === "data" && guessKind("打招呼") === "core", "照文字猜功能種類");
 ok(kindFromFiles(["src/App.tsx", "src/app.css"]) === "ui" && kindFromFiles(["tests/a.test.js"]) === "test" && kindFromFiles(["README.md"]) === "docs", "照檔名猜角色");
+ok(guessKind("A02 Show today's date") === "core" && guessKind("Write a how-to guide") === "docs" && guessKind("information platform") === "core", "英文字只算完整的字（Show today 不會被當成 how to）");
 ok(roleKey("前端") === "ui" && roleKey("back end") === "api" && roleKey("Review") === "check" && roleKey("亂寫") === "", "AI 寫的角色名稱（中英文）都認得");
 
 // 自動補模組、使用者改名
@@ -113,7 +114,7 @@ ok(LABELS_JS.includes("function workerChips") && LABELS_JS.includes("data-lbf") 
 ok(FILEMAP_JS.includes("setModule") && FILEMAP_JS.includes("fm-mdot"), "檔案架構圖可以只看某個模組，節點上有模組的小圓點");
 ok(["monitor", "server", "database", "flask-conical", "book-open", "rocket", "scan-search", "puzzle", "funnel", "pencil", "plus"].every((k) => ICON_SVG[k]), "角色、篩選、改名的圖示來自 Lucide");
 const tr = makeTr("en");
-for (const zhText of ["⏸ 等前面", "↷ 跳過", "第 2 批 · 等 #1", "照順序分批合併：放回 ", " 份（有依賴的排第 2 批）", "全部模組", "模組總覽", "改這個模組的名稱", "後端", "核心", "規劃那一棒會列出任務，依功能分成模組（A 畫面、B 後端…），每一項都有案號（A01、B01…）；有規格書的話會照它列。"]) {
+for (const zhText of ["模組 A：", "⏸ 等前面", "↷ 跳過", "第 2 批 · 等 #1", "照順序分批合併：放回 ", " 份（有依賴的排第 2 批）", "全部模組", "模組總覽", "改這個模組的名稱", "後端", "核心", "規劃那一棒會列出任務，依功能分成模組（A 畫面、B 後端…），每一項都有案號（A01、B01…）；有規格書的話會照它列。"]) {
   const out = tr(zhText);
   ok(!/[一-龥]/.test(out), `英文翻譯：${zhText.trim()} → ${out.trim()}`);
 }
