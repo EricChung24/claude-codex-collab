@@ -50,7 +50,7 @@
 <table>
   <tr>
     <td width="50%"><img src="docs/screens/dashboard-zh.jpg" alt="儀表板：Codex 實作中，分出兩個子代理一起做"></td>
-    <td width="50%"><img src="docs/screens/switch-zh.jpg" alt="儀表板：Codex 沒額度，兩個位置都換成 Claude，右邊再分出三個子代理"></td>
+    <td width="50%"><img src="docs/screens/switch-zh.jpg" alt="儀表板：Codex 沒額度，兩個位置都換成 Claude，做完蓋上結案章"></td>
   </tr>
   <tr>
     <td><b>儀表板</b>：左邊規劃審查、右邊實作，誰在做事、分出幾個子代理，一眼就看到。</td>

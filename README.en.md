@@ -52,7 +52,7 @@ One command gets terminal AIs (**Claude Code**, **OpenAI Codex** and **Google Ge
 <table>
   <tr>
     <td width="50%"><img src="docs/screens/dashboard-en.jpg" alt="Dashboard: Codex building, with two sub-agents working alongside"></td>
-    <td width="50%"><img src="docs/screens/switch-en.jpg" alt="Dashboard: Codex is out of quota, Claude takes over building and splits off three sub-agents"></td>
+    <td width="50%"><img src="docs/screens/switch-en.jpg" alt="Dashboard: Codex is out of quota, both seats switch to Claude, and the job is stamped closed"></td>
   </tr>
   <tr>
     <td><b>Dashboard</b>: plan and review on the left, building on the right; see who is working and how many sub-agents they split off.</td>
