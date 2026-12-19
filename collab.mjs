@@ -95,6 +95,7 @@ const HELP = `
   --prd <檔案>               餵 PRD（需求文件：md、txt、docx、pdf、pptx、html）：PM 讀完整理成規格書和任務清單，
                              你確認後才開工（會自動用規格書模式；沒寫目標就用 PRD 的標題）
   --spec                     規格書模式：PM 先細問、列選項讓你選，你按「照規格書開發」才開工（要開儀表板）
+  --skills                   打開「AI 自己挑 skill」（預設關閉，流程和原本一樣；啟動頁也有這個開關）
   --learn                    學習模式：每一棒做完，PM 用白話解說改了什麼、為什麼這樣做（會多用一些額度；儀表板也能開關）
   --auto-close               做到一個段落時，PM 說明完成果就自動結案（預設等你按「結案」或交代下一步）
   --resume                   讀收據，看上次停在哪，從最後完成的那一棒之後接著做
@@ -190,6 +191,7 @@ Options:
   --prd <file>               Feed a PRD (md, txt, docx, pdf, pptx, html): the PM turns it into a spec and task list,
                              and work starts after you confirm (uses spec mode; without a goal, the PRD title is used)
   --spec                     Spec mode: the PM asks detailed questions with options; work starts when you press "Build from spec" (needs the dashboard)
+  --skills                   Turn on "AIs pick their own skills" (off by default, so the flow stays as before; also a switch on the launcher)
   --learn                    Learning mode: after each turn the PM explains in plain words what changed and why (uses some extra quota; can also be switched on the dashboard)
   --auto-close               At a milestone, close out automatically after the PM's summary (default: wait for "Close out" or your next step)
   --resume                   Read the receipts and continue after the last finished turn
@@ -278,6 +280,7 @@ try {
       "gemini-workers": { type: "string" },
       "auto-close": { type: "boolean", default: false },
       learn: { type: "boolean", default: false },
+      skills: { type: "boolean", default: false },
       port: { type: "string", default: "7788" },
       "no-dashboard": { type: "boolean", default: false },
       "no-versions": { type: "boolean", default: false },
@@ -690,8 +693,11 @@ const formatFile = path.join(collabDir, "FORMAT.json");
 // ── 版本點：每一棒做完自動存一版（.collab/history.git，只在這台電腦，不碰你自己的 .git） ──
 const versionsOn = v["no-versions"] ? false : initVersions(workspace).ok;
 // ── Skill：手邊有的做法說明書、這一輪用到的、建議安裝的（裝之前一定先問你） ──
+// 預設關閉：沒加 --skills（啟動頁沒打開）時，規劃、分工、儀表板都不出現 skill，流程和以前一樣
+const skillsOn = Boolean(v.skills);
 let skillList = [];
 function refreshSkills() {
+  if (!skillsOn) return (skillList = []);
   try {
     skillList = listSkills({ ws: workspace });
   } catch {
@@ -701,6 +707,7 @@ function refreshSkills() {
 }
 /** 這一輪要用的 skill：還沒做完的任務上標的，加上規劃/審查文字裡標的 */
 function skillsForTurn(text) {
+  if (!skillsOn) return [];
   refreshSkills();
   const names = [...tasks.filter((t) => !t.done).flatMap((t) => skillsInText(t.text)), ...skillsInText(text)];
   return [...new Set(names)];
@@ -709,6 +716,7 @@ const skillOffers = []; // { id, name, description, source, sourceName, commit, 
 const skillErrors = [];
 refreshSkills();
 function offerSkills(text) {
+  if (!skillsOn) return;
   const asks = parseSuggest(text).filter((a) => !skillOffers.some((o) => o.keyword === a.keyword));
   // 測試和展示版：COLLAB_TEST_SKILL_SOURCE 指到一個本機資料夾，當成可信來源（不連網）
   const DEMO_SRC = "https://github.com/example/demo-skills";
@@ -731,6 +739,7 @@ function offerSkills(text) {
 }
 /** 儀表板：安裝、略過、移除（安裝只在你按了之後才做） */
 function skillInput(body) {
+  if (!skillsOn) return { ok: false, error: L("skill 功能沒有打開（啟動頁的「AI 自己挑 skill」，或加 --skills）", "Skills are turned off (\"AIs pick skills\" on the launcher, or --skills)") };
   const act = String(body?.action ?? "");
   if (act === "remove") {
     const r = removeSkill(String(body.name ?? ""), workspace);
@@ -1095,7 +1104,7 @@ const publicState = () => ({
   hasSpec: existsSync(specFile),
   docs: docList(),
   usage: { by: usage, budget: budgetTokens, keyTokens: keyTokens(), hit: budgetHit },
-  skills: skillState(),
+  skills: skillsOn ? skillState() : null,
 });
 
 // 文件：儀表板「文件」視窗可以看（Markdown 排好版或看原文）
@@ -1397,7 +1406,7 @@ This round, please:
 1. Look at what's in the folder now.
 2. Write an implementation plan: steps, files to create or change, and acceptance criteria (what counts as done).${existsSync(specFile) ? " The plan must follow the spec (SPEC.md)." : ""}
 3. Don't change any files yourself this round.
-4. Include a task list, one item per line in the form "- [ ] A01 task" (one case ID per item), each small enough to finish in one round (if a list already exists, keep its modules and case IDs and number new items after them). ${modulesRule(modules, true)}${poolAsk()}${skillAsk(refreshSkills(), true)}
+4. Include a task list, one item per line in the form "- [ ] A01 task" (one case ID per item), each small enough to finish in one round (if a list already exists, keep its modules and case IDs and number new items after them). ${modulesRule(modules, true)}${poolAsk()}${skillsOn ? skillAsk(refreshSkills(), true) : ""}
 End with a section starting "Instructions for ${coder.name}:" that says clearly what they should do.`;
   }
   const prior = doneWork.length ? "\n（這是接續之前中斷的任務，請先看交接簿和資料夾現況，在現有成果上規劃。）" : "";
@@ -1407,7 +1416,7 @@ End with a section starting "Instructions for ${coder.name}:" that says clearly 
 1. 先看看資料夾裡現在有什麼。
 2. 寫出實作計畫：步驟、要建立或修改的檔案、驗收標準（怎樣算做完）。${existsSync(specFile) ? "計畫要照規格書（SPEC.md）。" : ""}
 3. 這一輪不要自己改任何檔案。
-4. 附上任務清單，每項一行、用「- [ ] A01 任務」的格式（每項一個案號），每項小到一輪做得完（已經有清單就沿用原本的模組和案號，新的往後編）。${modulesRule(modules, false)}${poolAsk()}${skillAsk(refreshSkills(), false)}
+4. 附上任務清單，每項一行、用「- [ ] A01 任務」的格式（每項一個案號），每項小到一輪做得完（已經有清單就沿用原本的模組和案號，新的往後編）。${modulesRule(modules, false)}${poolAsk()}${skillsOn ? skillAsk(refreshSkills(), false) : ""}
 最後用一段「給 ${coder.name} 的指示：」開頭的文字，清楚交代對方要做什麼。`;
 }
 
@@ -1421,7 +1430,7 @@ ${clip(lastFromLead)}
 
 Follow the instructions above and do the work in the working folder (create or change files). Don't do anything beyond the goal.
 If something half-done is already in the folder, look at it first and carry on from there instead of starting over.
-${tasks.some((t) => !t.done) ? `This round, work first on the unfinished items on the task list:\n${tasks.filter((t) => !t.done).slice(0, 8).map((t) => `- ${t.id ? t.id + " " : ""}${t.text}`).join("\n")}\n` : ""}When done, report briefly, item by item with case IDs (for example "A01 done: …", "A02 still missing: …"): which files you changed, how you checked it works, and what isn't done yet.${skillBodies(skillsForTurn(lastFromLead), skillList, true)}`;
+${tasks.some((t) => !t.done) ? `This round, work first on the unfinished items on the task list:\n${tasks.filter((t) => !t.done).slice(0, 8).map((t) => `- ${t.id ? t.id + " " : ""}${t.text}`).join("\n")}\n` : ""}When done, report briefly, item by item with case IDs (for example "A01 done: …", "A02 still missing: …"): which files you changed, how you checked it works, and what isn't done yet.${skillsOn ? skillBodies(skillsForTurn(lastFromLead), skillList, true) : ""}`;
   return `${common(coder, lead, "實作者")}
 
 這是第 ${round} 次實作。${lead.name} 最新的${round === 1 ? "計畫" : "審查意見"}如下：
@@ -1431,7 +1440,7 @@ ${clip(lastFromLead)}
 
 請照上面的指示在工作資料夾裡動手完成（建立或修改檔案）。不要做目標以外的事。
 如果資料夾裡已經有做到一半的東西，先看清楚再接著做，不要整個重來。
-${tasks.some((t) => !t.done) ? `這一輪優先處理任務清單裡還沒完成的：\n${tasks.filter((t) => !t.done).slice(0, 8).map((t) => `- ${t.id ? t.id + " " : ""}${t.text}`).join("\n")}\n` : ""}做完後簡短回報（逐項帶案號，例如「A01 完成：…」「A02 還差：…」）：改了哪些檔案、怎麼確認它能用、還有什麼沒做到。${skillBodies(skillsForTurn(lastFromLead), skillList, false)}`;
+${tasks.some((t) => !t.done) ? `這一輪優先處理任務清單裡還沒完成的：\n${tasks.filter((t) => !t.done).slice(0, 8).map((t) => `- ${t.id ? t.id + " " : ""}${t.text}`).join("\n")}\n` : ""}做完後簡短回報（逐項帶案號，例如「A01 完成：…」「A02 還差：…」）：改了哪些檔案、怎麼確認它能用、還有什麼沒做到。${skillsOn ? skillBodies(skillsForTurn(lastFromLead), skillList, false) : ""}`;
 }
 
 function reviewPrompt(lastFromCoder, round) {

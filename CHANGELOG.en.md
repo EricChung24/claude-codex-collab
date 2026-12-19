@@ -4,6 +4,13 @@
 
 What changed in each SoCollab version, newest first. For installing and using it, see the [README](README.en.md).
 
+## v0.24.1
+
+- **Skills are now off by default**: unless you turn them on, the plan, split table, task list and dashboard show no skill fields, buttons or hints, and the flow is the same as v0.23.1.
+- **Turn them on when you want them**: pick "On" for "AIs pick their own skills" on the launcher, or add `--skills`. The choice is saved in your settings folder and survives updates.
+- **Fixed starting from the launcher in English mode**: the launcher didn't recognize the dashboard address in English, so pressing Start didn't open the dashboard (it waited 20 seconds and asked you to look in the terminal). It now opens right away in both languages.
+- Once on, it works as in v0.24.0: each task gets a skill, missing ones are suggested and installed only after you press Install; the `node collab.mjs skill` command always works.
+
 ## v0.24.0
 
 - **AIs pick their own skills**: the planning turn first checks which skills (how-to guides for a kind of work) the project's `.claude/skills`, your `~/.claude/skills` and `~/.codex/skills` have, gives each task one and tags it "(skill: name)". The AI doing the work gets those guides, whether it's Claude, Codex or Gemini; when a review rewrites the task list, the tags stay.
