@@ -46,12 +46,15 @@ jobs:
       - name: Tests (fake AI, full flow incl. close-out)
         run: npm test
       - name: English mode
+        if: ${{ !cancelled() }}
         run: node scripts/test-english.mjs
       - name: Install a browser for the click-every-button test
+        if: ${{ !cancelled() }}
         run: |
           npm i --no-save --no-audit --no-fund playwright@1
           npx playwright install --with-deps chromium
       - name: Click every button (launcher, dashboard, PM panel, close-out)
+        if: ${{ !cancelled() }}
         run: node scripts/test-browser.mjs
         env:
           COLLAB_REQUIRE_BROWSER: "1"

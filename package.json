@@ -21,7 +21,6 @@
     "test": "node scripts/run-tests.mjs",
     "test:browser": "node scripts/test-browser.mjs",
     "test:english": "node scripts/test-english.mjs",
-    "test:english": "node scripts/test-english.mjs",
     "bench": "node scripts/bench-latency.mjs"
   },
   "engines": {
