@@ -5,7 +5,7 @@
 // 不連任何外部網站，也不含你的路徑或帳號。
 //
 //   node scripts/build-pages.mjs
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -35,12 +35,43 @@ const DEMO = {
   },
 };
 
+// 展示「分支圖」：先把展示用的資料夾變成一個小小的 git 專案（兩條分支、一次合併、兩個 tag），
+// 作者和時間都固定，不含任何人的名字或信箱
+const GIT_DEMO = {
+  zh: [["main", "建立專案"], ["tag", "v0.1"], ["main", "加上使用說明"], ["branch", "feature/date"], ["feature/date", "日期改成本地時間"], ["main", "修正標題錯字"], ["feature/date", "加上日期的測試"], ["merge", "feature/date", "合併 feature/date"], ["tag", "v0.2"], ["branch", "fix/style"], ["fix/style", "深色背景試做"], ["main", "調整字體大小"]],
+  en: [["main", "Start the project"], ["tag", "v0.1"], ["main", "Add a how-to"], ["branch", "feature/date"], ["feature/date", "Use local time for the date"], ["main", "Fix a typo in the title"], ["feature/date", "Add date tests"], ["merge", "feature/date", "Merge feature/date"], ["tag", "v0.2"], ["branch", "fix/style"], ["fix/style", "Try a dark background"], ["main", "Bigger heading"]],
+};
+function seedGit(ws, lang) {
+  let t = Date.UTC(2026, 11, 14, 2, 0, 0) / 1000, k = 0;
+  const env = { ...process.env, GIT_AUTHOR_NAME: "Demo", GIT_AUTHOR_EMAIL: "demo@example.invalid", GIT_COMMITTER_NAME: "Demo", GIT_COMMITTER_EMAIL: "demo@example.invalid", GIT_CONFIG_NOSYSTEM: "1", HOME: tmp };
+  const git = (...a) => {
+    const r = spawnSync("git", ["-c", "commit.gpgsign=false", "-c", "tag.gpgsign=false", "-c", "init.defaultBranch=main", ...a], { cwd: ws, env: { ...env, GIT_AUTHOR_DATE: t + " +0800", GIT_COMMITTER_DATE: t + " +0800" }, encoding: "utf8" });
+    if (r.status !== 0) throw new Error("git " + a.join(" ") + ": " + r.stderr);
+  };
+  try { git("init", "-q"); } catch { console.warn("沒有 git：展示頁的分支圖會是空的"); return; }
+  writeFileSync(path.join(ws, ".gitignore"), ".collab/\n", "utf8");
+  let on = "main";
+  for (const step of GIT_DEMO[lang]) {
+    t += 3600 * 5;
+    if (step[0] === "tag") { git("tag", step[1]); continue; }
+    if (step[0] === "branch") { git("branch", step[1]); continue; }
+    if (step[0] === "merge") { if (on !== "main") git("checkout", "-q", "main"); on = "main"; git("merge", "-q", "--no-ff", step[1], "-m", step[2]); continue; }
+    if (on !== step[0]) git("checkout", "-q", step[0]);
+    on = step[0];
+    writeFileSync(path.join(ws, "notes-" + (++k) + ".md"), step[1] + "\n", "utf8");
+    git("add", "-A");
+    git("commit", "-q", "-m", step[1]);
+  }
+  if (on !== "main") git("checkout", "-q", "main");
+}
+
 async function runDemo(lang) {
   const d = DEMO[lang];
   const ws = path.join(tmp, "demo-" + lang);
   mkdirSync(path.join(ws, ".collab"), { recursive: true });
   // 展示「文件」視窗：放一份小小的 PRD（有表格、清單、流程圖）
   writeFileSync(path.join(ws, ".collab", "PRD.md"), d.prd.join("\n"), "utf8");
+  seedGit(ws, lang);
   // 展示：Claude、Codex、Gemini 各分 1 個子代理；第 6 棒 Codex「沒額度」，自動換 Claude 接手
   const child = spawn(process.execPath, [path.join(root, "collab.mjs"), "--mock", "--no-open", "--auto-close", "--auto-switch", "--learn", "--lang", lang, "--claude-workers", "1", "--codex-workers", "1", "--gemini-workers", "1", "--port", String(d.port), "-w", ws, d.goal], {
     cwd: tmp,
