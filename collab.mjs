@@ -14,7 +14,8 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmdir
 import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { ROLE_LABEL, runClaude, runCodex, runGemini, runMock } from "./lib/agents.mjs";
+import { ROLE_LABEL, runClaude, runCodex, runCustom, runGemini, runMock } from "./lib/agents.mjs";
+import { BUILTIN_AI, consoleColor, isCustom, loadAgents, mergeAgents, parseAgentSpec } from "./lib/custom-agents.mjs";
 import { killAllRunning } from "./lib/proctree.mjs";
 import { extractText } from "./lib/docread.mjs";
 import { binFor } from "./lib/launch.mjs";
@@ -32,6 +33,7 @@ import { withArchDiagram } from "./lib/archdiagram.mjs";
 import { ARCH_ROUND, CLARIFY_ROUNDS, idRule, chatPrompt, clarifyPrompt, learnPrompt, milestonePrompt, mergeTasks, mockPm, parseChat, parseClarify, parseTasks, stripFenced, taskBlock } from "./lib/pm.mjs";
 import { fmtDateTime } from "./lib/lang.mjs";
 import { saveAttachment } from "./lib/attach.mjs";
+import { scanTree } from "./lib/filemap.mjs";
 import { MAX_WORKERS, SUBTASK_ASK, copyWorkspace, mergeBack, parseSubtasks, planSlices, releaseAll, workerPrompt, workerRoot } from "./lib/workers.mjs";
 import { BUILTIN_SECRET_FILES, SECRET_FILE_EXCEPTIONS, SECRET_RULES_EN, SECRET_RULES_ZH, redact, scanChangedFiles, secretRules } from "./lib/secrets.mjs";
 
@@ -42,12 +44,16 @@ const HELP = `
   node collab.mjs --resume -w <資料夾>        中斷後接著做
   node collab.mjs doctor                      健檢：檢查 Node、兩個 CLI、登入狀態、連接埠
   node collab.mjs account                     看有哪些帳號、各自登入了誰（換帳號請看下面）
+  node collab.mjs agent add "名字=指令"        登記一位自訂 AI（例如 OpenCode=opencode run），之後 --lead／--coder 寫它的名字
+  node collab.mjs agent                       看登記了哪些自訂 AI；agent remove <名字> 拿掉
 
 選項：
   --workspace, -w <資料夾>   兩位 AI 一起工作的資料夾（預設 .\\workspace，不存在會自動建立）
   --rounds, -r <數字>        最多「實作→審查」幾輪（預設 3）
   --swap                     角色互換：Codex 規劃/審查，Claude 實作
   --lead claude|codex|gemini 誰規劃/審查；--coder claude|codex|gemini 誰實作（可以兩個都用同一個 AI）
+                             也可以寫自訂 AI 的名字（見 agent add）
+  --agent "名字=指令"        這次臨時加一位自訂 AI（可以給好幾次），不存起來
   --workers <1-6>            實作時開幾個子代理（設了就每一棒一定分工；各用一份副本，做完合併回來；分身跟實作的 AI 同一種）
   --claude-workers <0-6>     開幾個 Claude 的分身（小章魚，模型低一階）
   --codex-workers <0-6>      開幾個 Codex 的分身（小雲朵，模型低一階）
@@ -116,12 +122,16 @@ Usage:
   node collab.mjs --resume -w <folder>        Pick up where it stopped
   node collab.mjs doctor                      Health check: Node, the AI CLIs, sign-ins, ports
   node collab.mjs account                     List accounts and who is signed in to each (see below to switch)
+  node collab.mjs agent add "name=command"    Register a custom AI (e.g. OpenCode=opencode run), then use its name with --lead / --coder
+  node collab.mjs agent                       List custom AIs; agent remove <name> removes one
 
 Options:
   --workspace, -w <folder>   The folder the AIs work in (default .\\workspace; created if missing)
   --rounds, -r <number>      Max "build → review" rounds (default 3)
   --swap                     Swap roles: Codex plans/reviews, Claude builds
   --lead claude|codex|gemini Who plans/reviews; --coder claude|codex|gemini who builds (both can be the same AI)
+                             A custom AI's name works too (see agent add)
+  --agent "name=command"     Add a custom AI for this run only (repeatable; not saved)
   --workers <1-6>            How many sub-agents for the build (when set, every build turn is split; each works on a copy; merged back after; same AI as the builder)
   --claude-workers <0-6>     How many Claude helpers (little octopuses, one model tier lower)
   --codex-workers <0-6>      How many Codex helpers (little clouds, one model tier lower)
@@ -196,6 +206,7 @@ try {
       swap: { type: "boolean", default: false },
       lead: { type: "string" },
       coder: { type: "string" },
+      agent: { type: "string", multiple: true },
       "allow-shell": { type: "boolean", default: false },
       perm: { type: "string" },
       "claude-model": { type: "string" },
@@ -273,6 +284,12 @@ function pickAccounts() {
 }
 
 // 帳號管理：node collab.mjs account ...
+// 自訂 AI：node collab.mjs agent [add "名字=指令" | remove 名字]
+if (positionals[0] === "agent") {
+  const { runAgentCli } = await import("./lib/agent-cli.mjs");
+  process.exit(await runAgentCli(positionals.slice(1), { lang: uiLang }));
+}
+
 if (positionals[0] === "account") {
   const { runAccountCli } = await import("./lib/account-cli.mjs");
   const colorOn = process.stdout.isTTY && !process.env.NO_COLOR;
@@ -369,7 +386,19 @@ const timeoutMin = Math.max(1, Number(v.timeout) || 20);
 const workersN = Math.min(MAX_WORKERS, Math.max(0, Number.parseInt(v.workers, 10) || 0)); // 0 = 不分身；1 以上 = 每一棒一定分工
 // 指定 Claude、Codex、Gemini 各開幾個分身（有給就以這個為準；沒給就用 --workers，分身跟實作的 AI 同一種）
 const MAX_TOTAL_WORKERS = 8;
-const AI_NAMES = ["Claude", "Codex", "Gemini"];
+const AI_NAMES = BUILTIN_AI; // 內建的三位（帳號、模型、子代理都只有它們有）
+// 自訂 AI：存好的（node collab.mjs agent add）＋這次 --agent 臨時加的
+const extraAgents = [];
+for (const spec of v.agent ?? []) {
+  const a = parseAgentSpec(spec, { lang: uiLang });
+  if (a.error) {
+    console.error(`--agent：${a.error}`);
+    process.exit(2);
+  }
+  extraAgents.push(a);
+}
+const CUSTOM = mergeAgents(loadAgents(), extraAgents);
+const ALL_AI = [...AI_NAMES, ...CUSTOM.map((a) => a.name)]; // 能上場的全部 AI
 const wCount = (x) => Math.min(MAX_WORKERS, Math.max(0, Number.parseInt(x, 10) || 0));
 const workerPlan = AI_NAMES.some((n) => v[`${n.toLowerCase()}-workers`] != null) ? Object.fromEntries(AI_NAMES.map((n) => [n, wCount(v[`${n.toLowerCase()}-workers`])])) : null;
 if (workerPlan && AI_NAMES.reduce((a, n) => a + workerPlan[n], 0) > MAX_TOTAL_WORKERS) {
@@ -479,6 +508,9 @@ const AGENTS = {
   Codex: { name: "Codex", color: "\x1b[36m", run: runCodex, logName: "codex.log" },
   Gemini: { name: "Gemini", color: "\x1b[38;5;69m", run: runGemini, logName: "gemini.log" },
 };
+for (const a of CUSTOM) {
+  AGENTS[a.name] = { name: a.name, color: consoleColor(a.name), run: (args) => runCustom({ ...args, agent: a }), logName: `custom-${a.name.toLowerCase().replace(/[^a-z0-9]+/g, "-")}.log`, custom: true };
+}
 // 選 English 時，每一張工單最前面加一段「用英文回覆」（中途切換語言，下一棒就生效）
 for (const a of Object.values(AGENTS)) {
   const run = a.run;
@@ -739,10 +771,10 @@ if (v.resume) {
   appendFileSync(logMd, L(`\n**（${fmtDateTime()} 接著上次繼續）**\n`, `\n**(${fmtDateTime()} continued from last time)**\n`), "utf8");
 } else {
   runId = new Date().toISOString().replace(/[-:T]/g, "").slice(0, 14) + "-" + randomBytes(2).toString("hex");
-  const pick = (x) => AI_NAMES.find((n) => n.toLowerCase() === String(x ?? "").toLowerCase()) ?? null;
+  const pick = (x) => ALL_AI.find((n) => n.toLowerCase() === String(x ?? "").trim().toLowerCase()) ?? null;
   for (const [k, x] of [["lead", v.lead], ["coder", v.coder]]) {
     if (x && !pick(x)) {
-      console.error(`--${k} 只能是 claude、codex 或 gemini（你給的是 ${x}）`);
+      console.error(L(`--${k} 只能是 claude、codex、gemini${CUSTOM.length ? `，或自訂 AI：${CUSTOM.map((a) => a.name).join("、")}` : ""}（你給的是 ${x}）。想讓別的終端機 AI 上場，先用 node collab.mjs agent add "名字=指令" 登記。`, `--${k} must be claude, codex, gemini${CUSTOM.length ? `, or a custom AI: ${CUSTOM.map((a) => a.name).join(", ")}` : ""} (you gave ${x}). To bring in another terminal AI, register it first with node collab.mjs agent add "name=command".`));
       process.exit(2);
     }
   }
@@ -757,6 +789,12 @@ if (v.resume) {
 // 誰負責哪個角色（沒額度時可以換人，所以用 let）
 let lead = AGENTS[leadName];
 let coder = AGENTS[coderName];
+for (const [role, name] of [[L("規劃/審查", "plan/review"), leadName], [L("實作", "build"), coderName]]) {
+  if (!AGENTS[name]) {
+    console.error(L(`這個任務的${role}是自訂 AI「${name}」，但現在沒有登記它。先用 node collab.mjs agent add "${name}=指令" 登記，或這次加上 --agent "${name}=指令"。`, `This task's ${role} AI is the custom AI "${name}", but it isn't registered now. Register it with node collab.mjs agent add "${name}=command", or add --agent "${name}=command" to this run.`));
+    process.exit(2);
+  }
+}
 const origRoles = { lead: leadName, coder: coderName };
 let quotaAsk = null; // 正在問你要不要換人
 let quotaDecision = null;
@@ -776,7 +814,8 @@ const isPaused = () => pauseWanted || existsSync(pauseFile);
 const publicState = () => ({
   runId, goal, status, lang: uiLang, lead: lead?.name ?? leadName, coder: coder?.name ?? coderName, quotaAsk, benched, autoSwitch: v["auto-switch"], maxRounds, mock: v.mock, accounts: accountNames, models: modelInfo, perm: opts.perm, workersMax: workerPool().length, workerPlan: workerCounts(), launcher: Boolean(process.env.COLLAB_LAUNCHER_URL), checkUrl: v["check-url"] ?? null,
   round: [...dashTurns].reverse().find((t) => t.round)?.round ?? 0,
-  acks: Object.fromEntries(AI_NAMES.map((n) => [n, Boolean(acks[n])])),
+  acks: Object.fromEntries(ALL_AI.map((n) => [n, Boolean(acks[n])])),
+  custom: CUSTOM.map((a) => a.name),
   pauseRequested: status === "running" && isPaused(),
   stopping: stopper.signal.aborted && LIVE.has(status),
   notes: notes.map(({ id, text, to, deliveredTo }) => ({ id, text, to, deliveredTo })),
@@ -849,7 +888,7 @@ function addNote(text, to = "next", source = "儀表板") {
   text = String(text ?? "").replace(/\r\n/g, "\n").trim();
   if (!text) return { ok: false, error: "內容是空的" };
   if (text.length > NOTE_MAX) return { ok: false, error: `太長了（最多 ${NOTE_MAX} 字）` };
-  if (!["next", ...AI_NAMES].includes(to)) to = "next";
+  if (!["next", ...ALL_AI].includes(to)) to = "next";
   if (!LIVE.has(status)) return { ok: false, error: "任務已經結束了" };
   const id = randomBytes(4).toString("hex");
   const rec = journal.write({ type: "note", runId, id, text, to, source });
@@ -970,7 +1009,7 @@ const stopWatcher = setInterval(pollControlFiles, 700);
 let dash = null;
 if (!v["no-dashboard"]) {
   const port = Number.parseInt(v.port, 10) || 7788;
-  const handlers = { getState: publicState, onStop: requestStop, onPause: setPause, onNote: (text, to) => addNote(text, to), onAttach: attachFile, getDiff, getPrompt, getReport: reportHtml, getReportPdf: reportPdf, onApproval: decideApproval, onSwitch: decideSwitch, onSwitchBack: requestSwitchBack, getShot, onPm: askPm, onSpec: specInput, onMilestone: milestoneInput, getDoc, onLearn: setLearn, onLang: (l) => { const n = normLang(l); if (!n) return { ok: false, error: L("lang 要是 zh 或 en", "lang must be zh or en") }; uiLang = n; process.env.SOCOLLAB_LANG = n; switchRulesLang(); return saveLang(n); } };
+  const handlers = { getState: publicState, onStop: requestStop, onPause: setPause, onNote: (text, to) => addNote(text, to), onAttach: attachFile, getTree: () => scanTree(workspace), getDiff, getPrompt, getReport: reportHtml, getReportPdf: reportPdf, onApproval: decideApproval, onSwitch: decideSwitch, onSwitchBack: requestSwitchBack, getShot, onPm: askPm, onSpec: specInput, onMilestone: milestoneInput, getDoc, onLearn: setLearn, onLang: (l) => { const n = normLang(l); if (!n) return { ok: false, error: L("lang 要是 zh 或 en", "lang must be zh or en") }; uiLang = n; process.env.SOCOLLAB_LANG = n; switchRulesLang(); return saveLang(n); } };
   dash = await startDashboard({ port, lan: v.lan, ...handlers });
   if (dash.error) dash = await startDashboard({ port: 0, lan: v.lan, ...handlers });
   if (dash.error) {
@@ -1357,7 +1396,7 @@ function getShot(name) {
 
 function buildSummary() {
   const per = {};
-  for (const name of AI_NAMES) per[name] = { turns: 0, secs: 0 };
+  for (const name of ALL_AI) per[name] = { turns: 0, secs: 0 };
   for (const t of dashTurns) {
     if (t.status === "running") continue;
     per[t.agent].turns++;
@@ -1371,7 +1410,7 @@ function buildSummary() {
   const diffStats = base ? saveDiffs(`${runId}-summary.json`, base, after, changes) : null;
   const rounds = dashTurns.reduce((m, t) => Math.max(m, t.round || 0), 0);
   const notesUsed = notes.filter((x) => x.deliveredTo != null && !x.auto).length;
-  return { per, rounds, maxRounds, turns: dashTurns.length, changes, diffStats, notesUsed, totalSecs: AI_NAMES.reduce((a, n) => a + per[n].secs, 0) };
+  return { per, rounds, maxRounds, turns: dashTurns.length, changes, diffStats, notesUsed, totalSecs: ALL_AI.reduce((a, n) => a + per[n].secs, 0) };
 }
 
 // ─────────────────────────────────────────────────────────
@@ -1429,7 +1468,7 @@ function getPrompt(nRaw) {
 
 // 整份報告：一個可以離線打開、也能「重播」的 HTML 檔
 function reportHtml() {
-  return staticSnapshotHtml(buildSnapshot(publicState(), getDiff, getPrompt, getShot, getDoc));
+  return staticSnapshotHtml(buildSnapshot(publicState(), getDiff, getPrompt, getShot, getDoc, () => scanTree(workspace)));
 }
 // 正式的結案報告（PDF）：封面、版本紀錄、需求追溯表、測試、資安、風險、簽核
 function reportPdf() {
@@ -1488,7 +1527,7 @@ let switchBackWanted = null;
 /** 這次有上場的 AI（主代理、實作、有開分身的） */
 function teamNames() {
   const plan = workerPlan ?? {};
-  return AI_NAMES.filter((n) => n === origRoles.lead || n === origRoles.coder || (plan[n] || 0) > 0);
+  return ALL_AI.filter((n) => n === origRoles.lead || n === origRoles.coder || (plan[n] || 0) > 0);
 }
 /** 換誰接手：先找這次有上場、還有額度的；都沒有再找其他 AI（照 Claude → Codex → Gemini） */
 function othersOf(name, skip = []) {
@@ -1504,7 +1543,7 @@ function quotaOptions(agent) {
   for (const o of othersOf(agent.name)) {
     opts2.push({ id: `other:${o}`, label: L(`換 ${o} 接手（${agent.name} 原本的工作也交給 ${o}）${team.includes(o) ? "" : `　這次還沒用到 ${o}，要先裝好、登入`}`, `Hand over to ${o} (${agent.name}'s work goes to ${o} too)${team.includes(o) ? "" : `. ${o} isn't on this team yet; it must be installed and signed in`}`) });
   }
-  for (const name of accounts.list(key)) {
+  for (const name of isCustom(agent.name) ? [] : accounts.list(key)) {
     if (name === accountNames[agent.name]) continue;
     opts2.push({ id: `account:${name}`, label: L(`換成 ${agent.name} 的另一個帳號「${name === DEFAULT_ACCOUNT ? "平常的登入" : name}」`, `Use another ${agent.name} account: "${name === DEFAULT_ACCOUNT ? "usual sign-in" : name}"`) });
   }
@@ -1707,14 +1746,14 @@ async function finish(finalStatus, message) {
   console.log(c(color, message));
   console.log("");
   console.log(`總共 ${summary.turns} 棒、${summary.rounds} 輪，AI 實際工作 ${fmtSecs(summary.totalSecs)}`);
-  for (const name of AI_NAMES.filter((n) => n !== "Gemini" || summary.per.Gemini.turns)) console.log(`  ${name}：${summary.per[name].turns} 棒，${fmtSecs(summary.per[name].secs)}`);
+  for (const name of ALL_AI.filter((n) => (n !== "Gemini" && !isCustom(n)) || summary.per[n].turns)) console.log(`  ${name}：${summary.per[name].turns} 棒，${fmtSecs(summary.per[name].secs)}`);
   if (summary.notesUsed) console.log(`  你插話：${summary.notesUsed} 則`);
   console.log(`資料夾總變化：${describeChanges(summary.changes)}`);
   const reportFile = saveReport();
   if (reportFile) console.log(c(DIM, `整份報告（可離線打開、可重播）：${reportFile}`));
   const pdfFile = savePdf();
   if (pdfFile) console.log(c(DIM, `正式結案報告（PDF）：${pdfFile}`));
-  appendFileSync(logMd, L(`\n**結果：${message}**\n\n_總共 ${summary.turns} 棒、${summary.rounds} 輪；${AI_NAMES.filter((n) => summary.per[n].turns).map((n) => `${n} ${fmtSecs(summary.per[n].secs)}`).join("，") || "沒有人上場"}；${describeChanges(summary.changes)}_\n`, `\n**Result: ${message}**\n\n_${summary.turns} turns, ${summary.rounds} rounds in total; ${AI_NAMES.filter((n) => summary.per[n].turns).map((n) => `${n} ${fmtSecs(summary.per[n].secs)}`).join(", ") || "nobody worked"}; ${describeChanges(summary.changes)}_\n`), "utf8");
+  appendFileSync(logMd, L(`\n**結果：${message}**\n\n_總共 ${summary.turns} 棒、${summary.rounds} 輪；${ALL_AI.filter((n) => summary.per[n].turns).map((n) => `${n} ${fmtSecs(summary.per[n].secs)}`).join("，") || "沒有人上場"}；${describeChanges(summary.changes)}_\n`, `\n**Result: ${message}**\n\n_${summary.turns} turns, ${summary.rounds} rounds in total; ${ALL_AI.filter((n) => summary.per[n].turns).map((n) => `${n} ${fmtSecs(summary.per[n].secs)}`).join(", ") || "nobody worked"}; ${describeChanges(summary.changes)}_\n`), "utf8");
   if (dash) {
     // 等一下，讓儀表板拿到最後的狀態再關
     await new Promise((r) => setTimeout(r, Number(process.env.COLLAB_DASH_LINGER_MS ?? 2500)));

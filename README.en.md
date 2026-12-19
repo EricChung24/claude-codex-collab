@@ -43,6 +43,7 @@ One command gets terminal AIs (**Claude Code**, **OpenAI Codex** and **Google Ge
 | **Claude Code** | Orange octopus | `npm i -g @anthropic-ai/claude-code` | ✓ | ✓ | ✓ | ✓ |
 | **OpenAI Codex** | Little cloud | `npm i -g @openai/codex` | ✓ | ✓ | ✓ | ✓ |
 | **Google Gemini CLI** | Purple star | `npm i -g @google/gemini-cli` | ✓ | ✓ | ✓ | ✓ |
+| **Custom AI** (OpenCode, Aider…) | Little green robot | A terminal AI you installed yourself, registered with one command line (see [Custom AIs](#custom-ais)) | ✓ | ✓ | | |
 
 <sub>It uses the accounts you are already signed in with; SoCollab never reads or stores any password or key. Gemini CLI needs a paid Google AI plan; see [What it can do](#what-it-can-do).</sub>
 
@@ -276,6 +277,8 @@ At most 3 rounds of "build → review" (change it with `--rounds`). To swap role
 - **Comment right on the diff**: open what changed in a file, click any line and write a comment, then send several at once to the next turn; the AI knows which file and line you mean.
 - **Attach files and screenshots to a note**: press 📎, drag files onto the note area or paste a screenshot, and the next AI opens them (saved in `.collab/attachments/`; sub-agents see them too).
 - **Unread markers**: while you're in another window, the tab title counts finished turns and the tab icon gets a red dot; when you come back, turns that finished meanwhile have a small dot.
+- **Custom AIs**: register one line, "name=command", and another terminal AI (OpenCode, Aider, Qwen Code…) can plan, review or build. Its character is a little green robot.
+- **File map**: press "🕸 File map" and the work folder becomes a node map: folders and files are nodes, dashed arrows show what references what, and files added, changed or deleted this task are colored. Drag, zoom, and click a node for details.
 - **Automatic switch when quota runs out**: when one AI runs out, switch to another account of the same AI, or let another AI take over.
 - **Pick models, switch accounts**: choose a model for each AI (sub-agents automatically use one tier lower) and keep several accounts to switch between.
 - **Live website checks**: give a URL and after each build turn a real browser opens it, takes screenshots and notes errors. It only looks; it never changes anything.
@@ -422,6 +425,23 @@ Your browser opens the launcher:
 If the folder has an unfinished run from last time, the launcher shows an extra "Continue last run" button. Goals you use often can be saved with "Save as template"; they go into `templates.json`, which you can also edit in Notepad.
 
 Like the dashboard, the launcher only listens on `127.0.0.1`, its URL carries an access token, and only one run can go at a time. Keep that black window open; press Ctrl+C to close it (a run in progress is emergency-stopped too).
+
+### Custom AIs
+
+Besides Claude Code, Codex and Gemini CLI, any AI that takes a ticket and prints its result in the terminal can play, for example OpenCode, Aider or Qwen Code. Install it on your computer, make sure it runs when you type its name in a terminal, then register one line, "name=command":
+
+```bash
+node collab.mjs agent add "OpenCode=opencode run"
+node collab.mjs "build a to-do page" --lead claude --coder OpenCode
+```
+
+- **In the launcher:** in the "How" card, press "+ Custom AI", type `name=command` and press Add; the "Plan and review" and "Build" menus above now list that AI.
+- **How the ticket reaches it:** by default through stdin. If it reads a file instead, put `{prompt_file}` in the command; it becomes a temporary file holding the ticket (deleted afterwards). `{prompt}` passes the ticket itself as an argument (long tickets can be too long on Windows).
+- **It has to print its result to the terminal** (stdout) for SoCollab to get it. The command doesn't go through a shell, so `|`, `>` and `&` have no effect; if you need them, write a small script and register the script.
+- **For one run only:** add `--agent "name=command"`; it isn't saved.
+- Registered names and commands are saved in `~/.claude-codex-collab/agents.json` (no keys are stored), 6 at most. `node collab.mjs agent` lists them and `node collab.mjs agent remove name` removes one. The health check (`doctor`) checks that each custom AI's command can be found.
+- A custom AI's character is the **little green robot**. It has no account switching, model menu or sub-agents.
+- **Be aware:** SoCollab doesn't know its permission settings, so it can't keep it read-only while planning or reviewing. Protected files, bulk deletes and key-like strings are still checked after every turn, and the emergency stop still works.
 
 ### Switching accounts
 
@@ -593,6 +613,17 @@ Below each turn's card is a list of changed files (`+` added, `~` modified, `−
 
 Binary files (images, archives) and files over 512 KB are only recorded as "changed", without a line-by-line comparison.
 
+### File map
+
+Press **🕸 File map** at the top of the dashboard and the work folder is drawn as a node map:
+
+- **Nodes**: every folder and file is a node, laid out left to right one folder level at a time, with a solid line to the folder it's in.
+- **References**: dashed arrows mean "this file references that file". It understands JavaScript/TypeScript `import` and `require`, web pages' `<script src>` and `<link href>`, CSS `@import` and Python `import`.
+- **What changed**: green outlines are files added this task, orange ones were changed, dashed red ones were deleted, and whatever the latest turn touched pulses. Tick "Changed only" to keep just those.
+- **Controls**: drag nodes to move them, drag the background to pan, scroll or use the buttons at the top right to zoom (keys `+`, `-`, `0`), and click a folder's ▸ to fold it. Click a node to list what it references and what references it; for a changed file you can open its diff right there.
+- It skips `node_modules`, `.git` and `.collab`, and never follows shortcuts out of the folder. With many files it draws up to 80 per folder and 600 nodes in all; the rest fold into "N more".
+- Downloaded reports and the demo page show the file map as it was at the end.
+
 ### Operations log
 
 The "Operations log" below the dashboard has one action per line: who, which turn, what time, what they did (which command was run, which file was read or changed). You can filter to one AI, to file changes only, or search for things like `npm` or `index.html`. The log is also written to the receipts and survives `--resume`.
@@ -756,6 +787,10 @@ socollab\
 ├─ lib\landing.mjs         GitHub Pages intro page (the dashboard demo is embedded at the top)
 ├─ lib\attach.mjs          Note attachments: saved in .collab\attachments\, names cleaned, size limited
 ├─ lib\annotate.mjs        Dashboard diff line comments, note attachments and unread markers
+├─ lib\custom-agents.mjs   Custom AIs: reads "name=command", saves agents.json, hands the ticket over
+├─ lib\agent-cli.mjs       node collab.mjs agent (register, list and remove custom AIs)
+├─ lib\custom-ui.mjs       The launcher's "+ Custom AI" panel
+├─ lib\filemap.mjs         File map: scans the folder, finds references, draws the map
 ├─ lib\icons.mjs           Interface icons (Lucide, ISC license, OK for commercial use); pages swap the emoji on buttons for these icons
 ├─ third_party\lucide\LICENSE  Full license text for the Lucide icons
 ├─ fonts\Huninn-Regular.ttf  jf open Huninn (SIL OFL 1.1); fonts\OFL.txt is its license

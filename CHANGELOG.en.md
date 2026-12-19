@@ -4,6 +4,18 @@
 
 What changed in each SoCollab version, newest first. For installing and using it, see the [README](README.en.md).
 
+## v0.18.0
+
+- **Custom AIs: one command line brings another terminal AI in**: besides Claude Code, Codex and Gemini CLI, any AI that takes a ticket and prints its result in the terminal, such as OpenCode, Aider or Qwen Code, can plan, review or build.
+  - Register it with `node collab.mjs agent add "OpenCode=opencode run"`, or press "+ Custom AI" in the launcher's "How" card. Then use its name with `--lead` / `--coder`, or pick it in the launcher's menus. For a single run, add `--agent "name=command"`.
+  - The ticket goes in through stdin by default; `{prompt_file}` in the command becomes a temporary file holding the ticket (deleted afterwards), and `{prompt}` passes it as an argument. The command doesn't go through a shell.
+  - Saved in `~/.claude-codex-collab/agents.json` (names and commands only), 6 at most; `node collab.mjs agent` lists them and `agent remove` removes one; the health check checks each command can be found.
+  - A new original pixel character: the **little green robot** (a small terminal with an antenna, whose screen is its face). The dashboard, launcher, sub-agent icons, toasts and time charts all know it.
+  - SoCollab can't limit a custom AI's permissions; protected files, bulk deletes and keys are still checked after every turn, and the emergency stop still works. Custom AIs have no account switching, model menu or sub-agents.
+- **File map**: the dashboard has a new "🕸 File map" button. It draws the work folder as a node map: folders and files are nodes, solid lines lead to the folder each is in, and dashed arrows are references (JS/TS import and require, web pages' script and link, CSS @import, Python import). Files added, changed or deleted this task are green, orange and red, and whatever the latest turn touched pulses. Drag nodes, pan, zoom, fold folders, search file names or show changed files only; click a node to see what it references and what references it, and open a changed file's diff right there. Downloaded reports and the demo page show it too.
+- New icons still come from Lucide: network (the map), zoom-in, zoom-out and maximize.
+- Adds `lib/custom-agents.mjs`, `lib/agent-cli.mjs`, `lib/custom-ui.mjs`, `lib/filemap.mjs` and `scripts/test-v18.mjs` (72 checks, including a fake custom AI running a task from start to approval).
+
 ## v0.17.0
 
 - **Comment on the diff for the AI**: open a file's diff (click a file name), click any line and write a comment, like "check for an empty value here". You can comment on several lines in several files. Each comment shows under its line, and you can delete it. Press "💬 Send to the next turn" and all comments become one note that names the file, the line (deleted lines say "old line N"), what that line says, and your comment, so the next AI fixes exactly that. Comments stay when you close the window, and the note area reminds you how many are still unsent. Ctrl+Enter adds a comment too. You can try it on the demo page; there it doesn't reach any AI.
