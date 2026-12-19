@@ -993,6 +993,7 @@ codex exec --json --skip-git-repo-check --ephemeral --sandbox read-only|workspac
 ## 常見問題
 
 - **不確定哪裡沒裝好**：先跑 `node collab.mjs doctor`，照 ✖ 下面的說明修。
+- **啟動頁沒有範本、模型只能自己打字、帳號一直顯示「讀取中」**：v0.18.0 到 v0.23.0 的啟動頁一打開就有程式錯誤，後面的東西都沒載入。更新到 v0.23.1 以後就好（`git pull`，再 `node collab.mjs ui`）；你的設定都還在。
 - **插話沒有被收到**：插話只會在「下一棒開始時」送出。如果任務已經結束，插話會被拒收（儀表板會顯示原因）。
 - **一開始就顯示「已暫停」**：上次留下了 `.collab\PAUSE` 檔，刪掉就會開始。
 - **「看起來 Claude Code 還沒登入」**：執行 `claude`，照畫面登入後 `/exit`，再用 `--resume` 接著做。
