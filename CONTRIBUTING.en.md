@@ -70,8 +70,8 @@ Also:
 
 Every requirement in SoCollab has a fixed case ID that both AIs and people use to stay aligned:
 
-- Format: one capital letter plus two digits, for example `A01`, `A02`, `B01`. Requirements of the same kind share a letter.
-- **Existing IDs are never changed or renumbered**; new requirements continue after the last one (A07, A08…). Don't reuse the ID of a removed requirement.
+- Format: one capital letter plus two digits, for example `A01`, `A02`, `B01`. **The letter is the module** (grouped by feature, for example A Screens & front end, B Back end & API) and the number is the order inside the module, starting from 01 in each module. Module names live in `.collab/MODULES.md` in the work folder.
+- **Existing IDs are never changed or renumbered**; new requirements continue after the last one in the same module (B03, B04…). Don't reuse the ID of a removed requirement.
 - The spec, the task list, the sub-agent split, review comments, the PM's explanations and the PDF traceability table all use the same ID.
 - When writing an Issue, PR or commit message about a requirement, include its ID too, for example `A03: switch to a blue theme`.
 
