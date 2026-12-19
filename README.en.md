@@ -297,6 +297,7 @@ At most 3 rounds of "build → review" (change it with `--rounds`). To swap role
 - **Browser dashboard**: see live who is working, how far along it is and whether you're needed. Every turn's output, the lines it changed and the split table are there.
 - **Version control**: every turn that changes files saves a version point; press "🕘 Versions" to see what each version changed and roll back when needed (the current state is saved first, so you can undo it). Stored in the project's own `.collab`; your git is never touched and nothing is pushed.
 - **Branch graph**: press "🌿 Branches" to see one commit per row, like VS Code, with colored lines for branches and merges and small labels for branch names, tags and HEAD. Click a row to see the files it changed and the line-by-line diff. Switch between the project's own git and SoCollab version points. It's read-only: no branch switches, commits or pushes.
+- **AIs pick their own skills**: while planning, the AI checks which skills (how-to guides) the project and your computer have, gives each task one, and the AI doing it gets the guide; missing ones are only looked up in trusted sources, scanned for risk and license, and installed after you press Install on the dashboard.
 - **No setting up again after an update**: accounts, the launcher's choices, picked models, saved templates and the launcher's access code live in `.claude-codex-collab` in your home folder, so `git pull` or a new ZIP never loses them; templates and models old versions kept in the program folder move over the first time you open it. `node collab.mjs where` shows where they are.
 - **API key mode (optional)**: if you have no plan and only an API key, one AI can use the key instead. The key goes into your computer's own safe, the screen only shows its last 4 characters, and a usage limit stops the run when reached.
 - **Records survive updates**: each project's chats, case IDs, split logs, reports and version points live in its own `.collab`, so `git pull` on SoCollab doesn't touch them; an old project opened by a new version is backed up first, then converted.
@@ -764,6 +765,34 @@ What would lose records, so please avoid it:
 - **Deleting the whole `socollab` folder and replacing it with a newly downloaded ZIP**: the default work folders (`workspace`, `workspace-2`…) are inside `socollab` and go with it. Move them out first, or keep work folders outside `socollab` with `-w` (for example `-w $HOME\projects\todo-app`).
 - **Running `git clean -fdx` inside `socollab`**: it deletes everything git doesn't track, work folders included. `git pull` is all an update needs.
 - **Deleting a project's `.collab` folder by hand**: that project's records and version points are gone.
+
+### Skills: AIs pick their own how-to guides
+
+A skill is a how-to guide for a kind of work (a folder with a `SKILL.md`), such as "how to make a PDF" or "which date format to use". SoCollab has each AI look for a fitting one before it works:
+
+1. **The planning turn** checks the project's `.claude/skills`, your `~/.claude/skills` and `~/.codex/skills`, and tags fitting tasks with "(skill: name)".
+2. **The AI doing the work** (Claude, Codex or Gemini) gets those guides and follows their method. The task list shows a small 🧩 pill.
+3. **When none is at hand but one would really help**, the planner writes what to look for, SoCollab searches only trusted sources, and puts what it finds under "🧩 Skills" on the dashboard for you to decide:
+
+   - Each suggestion shows its source, description, **license** and file count, and is scanned for bundled scripts, going online, deleting files, mentions of keys or `.env`, and running other programs. Green looks safe, yellow is worth a look, red is risky (it needs a second confirmation).
+   - It's installed only when you press "Install to this project", into `.claude/skills/name`, recorded in `.collab/skills.json`, and removable from the same window. Skills you added yourself are never removed.
+
+By default the only trusted source is the official [anthropics/skills](https://github.com/anthropics/skills) on GitHub. To add sources you trust, write them in `~/.claude-codex-collab/skill-sources.json`:
+
+```json
+["https://github.com/your-account/your-skills"]
+```
+
+Only `https://github.com/owner/repo` addresses are accepted. SoCollab downloads a source with git into `~/.claude-codex-collab/skill-cache` to read it, and never runs anything in it.
+
+```powershell
+node collab.mjs skill -w .\my-app                  # list skills
+node collab.mjs skill search pdf                    # look in trusted sources (search and scan only)
+node collab.mjs skill install pdf -w .\my-app       # shows the scan first, installs only if you type y
+node collab.mjs skill remove pdf -w .\my-app        # remove one SoCollab installed
+```
+
+Good to know: when a skill goes to an AI it's wrapped with a note to follow its method toward the goal and to stop and report if it asks to go online, read secrets or run a bundled script; up to 4,000 characters each. Each skill has its own license, so check it before use (for example, whether commercial use is allowed).
 
 ### Do accounts and settings survive an update?
 

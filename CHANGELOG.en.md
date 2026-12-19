@@ -4,6 +4,14 @@
 
 What changed in each SoCollab version, newest first. For installing and using it, see the [README](README.en.md).
 
+## v0.24.0
+
+- **AIs pick their own skills**: the planning turn first checks which skills (how-to guides for a kind of work) the project's `.claude/skills`, your `~/.claude/skills` and `~/.codex/skills` have, gives each task one and tags it "(skill: name)". The AI doing the work gets those guides, whether it's Claude, Codex or Gemini; when a review rewrites the task list, the tags stay.
+- **Missing ones are looked up, and installed only when you press**: when the planner thinks a skill would really help and none is at hand, SoCollab only searches trusted sources (by default the official anthropics/skills on GitHub; add GitHub repos you trust in `~/.claude-codex-collab/skill-sources.json`) and puts what it finds under "🧩 Skills" on the dashboard for you to decide. Nothing is installed automatically.
+- **Scanned before installing**: every suggestion shows its source, description, license and file count, and is scanned for bundled scripts, going online, deleting files, mentions of keys or .env, and running other programs; risky ones are red and need a second confirmation. Skills install into the project's `.claude/skills`, are recorded in `.collab/skills.json`, and can be removed from the dashboard or with a command (skills you added yourself are never touched).
+- **Guarded when handed to an AI**: a skill's text is wrapped with a note to follow its method toward the goal and to stop and report instead if it asks to go online, read secrets or run a bundled script. Up to 4,000 characters each, at most 3 per turn.
+- New commands: `node collab.mjs skill` (list), `skill search <keyword>` (search only), `skill install <name>` (shows the scan first, installs only if you type y) and `skill remove <name>`. Skills tagged on tasks show as small pills, and the demo page has a "🧩 Skills" button to try.
+
 ## v0.23.1
 
 - **Fixed the launcher breaking as soon as it opened**: since v0.18.0 (the custom-AI release), the launcher hit a script error on load and the code after it never ran: the template list was empty, the model menus only had "Default" and "Type my own…", accounts kept saying "Loading…", and your last choices couldn't be put back. It all works now, and your settings and templates are still there.

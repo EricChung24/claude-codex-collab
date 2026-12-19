@@ -67,6 +67,25 @@ function seedGit(ws, lang) {
   if (on !== "main") git("checkout", "-q", "main");
 }
 
+// 展示用的 skill（自己寫的小例子）：專案裡放一個 date-format，再放一個假的「來源」讓規劃者建議安裝 release-notes
+function seedSkills(ws, lang) {
+  const zh = lang !== "en";
+  const sk = path.join(ws, ".claude", "skills", "date-format");
+  mkdirSync(sk, { recursive: true });
+  writeFileSync(path.join(sk, "SKILL.md"), zh
+    ? "---\nname: date-format\ndescription: 在網頁上顯示日期時用：統一用「2026 年 12 月 19 日（星期六）」這種格式，跟著使用者的語言。\n---\n\n# 日期格式\n\n1. 用 Intl.DateTimeFormat，不要自己拼字串。\n2. 中文頁面用 zh-TW，英文用 en-US。\n3. 寫一個小測試確認星期幾對。\n"
+    : "---\nname: date-format\ndescription: Use when a page shows a date: always a format like \"Saturday, December 19, 2026\", following the user's language.\n---\n\n# Date format\n\n1. Use Intl.DateTimeFormat instead of building strings.\n2. zh-TW for Chinese pages, en-US for English.\n3. Add a small test that checks the weekday.\n", "utf8");
+  const src = path.join(tmp, "skill-source-" + lang);
+  const rn = path.join(src, "skills", "release-notes");
+  mkdirSync(path.join(rn, "scripts"), { recursive: true });
+  writeFileSync(path.join(rn, "SKILL.md"), zh
+    ? "---\nname: release-notes\ndescription: 結案時整理這次改了什麼，寫成條列的更新紀錄（中英文各一份）。\n---\n\n# 更新紀錄\n\n看這次的提交和任務清單，每項一行，先寫使用者看得到的改變。\n"
+    : "---\nname: release-notes\ndescription: At close-out, write up what changed as a bulleted changelog (one in each language).\n---\n\n# Release notes\n\nRead this run's commits and task list; one line per item, user-visible changes first.\n", "utf8");
+  writeFileSync(path.join(rn, "scripts", "collect.sh"), "#!/bin/sh\ngit log --oneline -20\n", "utf8");
+  writeFileSync(path.join(src, "LICENSE"), "MIT License (demo)\n", "utf8");
+  return src;
+}
+
 async function runDemo(lang) {
   const d = DEMO[lang];
   const ws = path.join(tmp, "demo-" + lang);
@@ -74,10 +93,11 @@ async function runDemo(lang) {
   // 展示「文件」視窗：放一份小小的 PRD（有表格、清單、流程圖）
   writeFileSync(path.join(ws, ".collab", "PRD.md"), d.prd.join("\n"), "utf8");
   seedGit(ws, lang);
+  const skillSrc = seedSkills(ws, lang);
   // 展示：Claude、Codex、Gemini 各分 1 個子代理；第 6 棒 Codex「沒額度」，自動換 Claude 接手
   const child = spawn(process.execPath, [path.join(root, "collab.mjs"), "--mock", "--no-open", "--auto-close", "--auto-switch", "--learn", "--lang", lang, "--claude-workers", "1", "--codex-workers", "1", "--gemini-workers", "1", "--port", String(d.port), "-w", ws, d.goal], {
     cwd: tmp,
-    env: { ...process.env, SOCOLLAB_LANG: lang, COLLAB_MOCK_DELAY: "600", COLLAB_MOCK_QUOTA: "Codex:6", COLLAB_DASH_LINGER_MS: "0", COLLAB_WORKER_DIR: path.join(tmp, "workers-" + lang), NO_COLOR: "1" },
+    env: { ...process.env, SOCOLLAB_LANG: lang, COLLAB_MOCK_DELAY: "600", COLLAB_MOCK_QUOTA: "Codex:6", COLLAB_DASH_LINGER_MS: "0", COLLAB_WORKER_DIR: path.join(tmp, "workers-" + lang), COLLAB_TEST_SKILL_SOURCE: skillSrc, NO_COLOR: "1" },
     stdio: ["ignore", "pipe", "inherit"],
   });
   // 跑到一半問 PM 一句，讓展示頁看得到 PM 對話框
