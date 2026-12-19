@@ -10,3 +10,4 @@ workspace-*/
 *.enc
 launcher-token.json
 auth.json
+test-artifacts/

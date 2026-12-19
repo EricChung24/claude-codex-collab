@@ -44,6 +44,9 @@ node scripts/test-server.mjs  # dashboard server: pass code, local only, an erro
 node scripts/test-sfx.mjs     # sounds: silent until a click, switch and volume, replay gate, every sound can be made
 node scripts/test-smoke.mjs   # case IDs, sub-agents, approval, PDF report
 node scripts/test-stop.mjs    # emergency stop and cool-down really close the whole process tree
+node scripts/test-close.mjs   # close-out: every step visible, the PDF opens, thousands of files don't freeze it
+node scripts/check-timeouts.mjs  # every wait has a time limit
+npm run test:browser          # opens a real browser and presses every button (needs npm i --no-save playwright && npx playwright install chromium)
 npm run test:english          # English mode: a whole run; no Chinese in the terminal, files, PDF or screens (screens need jsdom)
 ```
 
@@ -66,6 +69,18 @@ Also:
 3. Write the PR description using the template: **before**, **after**, how it was done, how it was tested.
 4. If there's a matching Issue, write `Closes #12`.
 5. It's merged once someone has reviewed it and the tests pass.
+
+## Release checklist (every release)
+
+This list exists to stop the "it passed here but broke on your computer" kind of bug. Tick every item before merging; if any item isn't done, don't merge.
+
+1. **All automated tests pass**: the `test` check on GitHub is green on **Windows, macOS and Linux** (`.github/workflows/test.yml`). It runs the full flow with the fake AI (including close-out and the PDF), then opens a real browser and **presses every button once** on the launcher, the dashboard, the PM panel and the closed-out panel. A button with no response, or any script error on the page, fails it.
+2. **Also run locally**: `npm test` and `npm run test:english`; with Playwright installed, also `npm run test:browser`.
+3. **No silent waits**: `node scripts/check-timeouts.mjs` passes. Anything new that waits on something else (an external program, git, tests, a network request) must have a time limit and say why when it runs out. Waits that are meant to wait for you (such as an interactive login) get a `// no-timeout: reason` comment on the line before.
+4. **Every button responds**: a new button must show something right away (progress, a message or the result); when it can't act, it says why. Anything slow shows each step, in the page and in the terminal.
+5. **Switches for new features**: big features that change the flow are off by default and can be turned on from the launcher and the command line.
+6. **Docs**: `CHANGELOG.md` and `CHANGELOG.en.md` have the same number of items and the English one has no Chinese; both READMEs change together; check the intro page and update `LANDING_CHECKED`.
+7. **Deploy**: after merging, wait for GitHub Pages to deploy, then open the site and confirm the new version.
 
 ## Requirement case IDs (A01, A02…)
 

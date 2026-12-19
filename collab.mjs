@@ -953,6 +953,10 @@ let learnBusy = 0;
 let specState = null; // 規格書模式的畫面資料：{ round, busy, questions, draft, say, error, qa }
 let specAction = null; // 儀表板按的：{ action, answers?, markdown? }
 let milestoneAction = null; // 儀表板按的：{ action: "close"|"continue", text? }
+let closingInfo = null; // 結案進度：{ step: "handoff"|"pdf"|"done", at, byDash, pdf?, pdfOk?, error? }
+let savedPdf = null; // 結案時存好的 PDF 路徑（之後下載直接給這個檔）
+let pdfFetched = false; // 結案後儀表板拿過 PDF 了沒
+let lastPdfFetch = 0;
 let previewInfo = null; // 部署預覽：{ root, url, needsBuild, tools, publishing, published, error }
 let previewServer = null;
 
@@ -1118,6 +1122,7 @@ const publicState = () => ({
   pm: { name: pmName ?? lead?.name ?? leadName, busy: pmBusy, chat: pmChat.slice(-80) },
   spec: specState,
   milestone: milestoneInfo,
+  closing: closingInfo,
   preview: previewInfo && { ...previewInfo, dir: undefined },
   learn: { on: learnMode, busy: learnBusy > 0 },
   hasSpec: existsSync(specFile),
@@ -1185,7 +1190,7 @@ function addNote(text, to = "next", source = "儀表板") {
   const id = randomBytes(4).toString("hex");
   const rec = journal.write({ type: "note", runId, id, text, to, source });
   notes.push({ id, text, to, at: rec.at, deliveredTo: null });
-  console.log(c("\x1b[35m", `✎ 收到插話（${source}，給${to === "next" ? "下一棒" : to}）：${text.split("\n")[0].slice(0, 80)}`));
+  console.log(c("\x1b[35m", L(`✎ 收到插話（${source}，給${to === "next" ? "下一棒" : to}）：${text.split("\n")[0].slice(0, 80)}`, `✎ Note received (${source}, for ${to === "next" ? "the next turn" : to}): ${text.split("\n")[0].slice(0, 80)}`)));
   return { ok: true, id };
 }
 /** 插話附件：存到 .collab/attachments/，回傳相對路徑，讓頁面寫進插話裡 */
@@ -1336,6 +1341,7 @@ console.log(c(DIM, L(`受保護的檔案（動到會先停下來問你）：${pr
 function openBrowser(url) {
   try {
     const [cmd, args] = process.platform === "win32" ? ["cmd", ["/c", "start", '""', url]] : process.platform === "darwin" ? ["open", [url]] : ["xdg-open", [url]];
+    // no-timeout: 只是叫系統打開瀏覽器，不等它（detached + unref）
     const child = spawn(cmd, args, { stdio: "ignore", detached: true, windowsHide: true });
     child.on("error", () => {});
     child.unref();
@@ -1848,6 +1854,7 @@ function saveDiffs(name, before, after, changes) {
     return null;
   }
 }
+let diffCache = { name: "", data: null, at: 0 };
 function getDiff(nRaw, file) {
   let name;
   if (nRaw === "summary") name = `${runId}-summary.json`;
@@ -1856,9 +1863,15 @@ function getDiff(nRaw, file) {
     name = t?.diffFile;
   }
   if (!name) return { ok: false, error: "找不到這一棒的差異紀錄" };
-  const data = journal.readDiff(name);
+  // 同一個差異檔連續讀很多次（做報告時每個檔案一次）：留著上一次讀的，不要每次重讀重解析
+  let data = diffCache.name === name && Date.now() - diffCache.at < 10000 ? diffCache.data : null;
+  if (!data) {
+    data = journal.readDiff(name);
+    if (data) data.byPath = new Map(data.files.map((x) => [x.path, x]));
+    diffCache = { name, data, at: Date.now() };
+  }
   if (!data) return { ok: false, error: "找不到這一棒的差異紀錄" };
-  const d = data.files.find((x) => x.path === file);
+  const d = data.byPath.get(file);
   return d ? { ok: true, ...d } : { ok: false, error: "這一棒沒有改這個檔案" };
 }
 
@@ -1873,20 +1886,44 @@ function getPrompt(nRaw) {
 
 // 整份報告：一個可以離線打開、也能「重播」的 HTML 檔
 function reportHtml() {
-  return staticSnapshotHtml(buildSnapshot(publicState(), getDiff, getPrompt, getShot, getDoc, () => scanTree(workspace), () => gitSnapshot(workspace)));
+  return staticSnapshotHtml(buildSnapshot(publicState(), getDiff, getPrompt, getShot, getDoc, () => scanTree(workspace), () => gitSnapshot(workspace, { max: 20, diffs: 30, budgetMs: Number(process.env.COLLAB_GIT_REPORT_MS ?? 3000) })));
 }
 // 正式的結案報告（PDF）：封面、版本紀錄、需求追溯表、測試、資安、風險、簽核
 function reportPdf() {
+  if (savedPdf && existsSync(savedPdf)) {
+    try {
+      const pdf = readFileSync(savedPdf);
+      pdfFetched = true;
+      lastPdfFetch = Date.now();
+      return { ok: true, pdf };
+    } catch {}
+  }
   try {
     return buildReportPdf(buildSnapshot(publicState(), getDiff, getPrompt, getShot, getDoc));
   } catch (err) {
     return { ok: false, error: `PDF 產生失敗：${err?.message ?? err}` };
   }
 }
+let lastPdfError = "";
+// 結案每一步：儀表板顯示進度，終端機印一行（含花了多久），卡住時看最後一行就知道在哪一步
+const CLOSE_STEPS = ["handoff", "cleanup", "html", "pdf"];
+let closeStepAt = 0;
+async function closeStep(step) {
+  const now = Date.now();
+  if (closingInfo?.step && closeStepAt) console.log(c(DIM, L(`  └ 花了 ${((now - closeStepAt) / 1000).toFixed(1)} 秒`, `  └ took ${((now - closeStepAt) / 1000).toFixed(1)}s`)));
+  closeStepAt = now;
+  const i = CLOSE_STEPS.indexOf(step) + 1;
+  const name = { handoff: L("寫交接文件", "writing the handoff document"), cleanup: L("收掉分身", "cleaning up worker copies"), html: L("存 HTML 報告", "saving the HTML report"), pdf: L("產生 PDF 報告", "making the PDF report") }[step];
+  console.log(c(DIM, L(`[結案 ${i}/${CLOSE_STEPS.length}] ${name}…`, `[Close ${i}/${CLOSE_STEPS.length}] ${name}…`)));
+  closingInfo = { ...(closingInfo ?? {}), step, stepAt: new Date(now).toISOString(), at: closingInfo?.at ?? new Date(now).toISOString() };
+  dash?.notify?.(true);
+  await sleep(250); // 讓儀表板先看到這一步，再做會花時間的事
+}
 function savePdf() {
   const r = reportPdf();
   if (!r.ok) {
     console.log(c(DIM, `（PDF 報告沒有產生：${r.error}）`));
+    lastPdfError = r.error;
     return null;
   }
   try {
@@ -1897,6 +1934,7 @@ function savePdf() {
     return file;
   } catch (err) {
     console.log(c(DIM, `（PDF 報告沒有存成功：${err?.message ?? err}）`));
+    lastPdfError = L(`PDF 存不進去：${err?.message ?? err}`, `Couldn't save the PDF: ${err?.message ?? err}`);
     return null;
   }
 }
@@ -2154,14 +2192,31 @@ async function finish(finalStatus, message) {
   for (const name of ALL_AI.filter((n) => (n !== "Gemini" && !isCustom(n)) || summary.per[n].turns)) console.log(`  ${name}：${summary.per[name].turns} 棒，${fmtSecs(summary.per[name].secs)}`);
   if (summary.notesUsed) console.log(`  你插話：${summary.notesUsed} 則`);
   console.log(`資料夾總變化：${describeChanges(summary.changes)}`);
+  if (closingInfo && finalStatus === "closed") await closeStep("html");
   const reportFile = saveReport();
+  if (closingInfo && finalStatus === "closed") await closeStep("pdf");
   if (reportFile) console.log(c(DIM, `整份報告（可離線打開、可重播）：${reportFile}`));
   const pdfFile = savePdf();
   if (pdfFile) console.log(c(DIM, `正式結案報告（PDF）：${pdfFile}`));
+  if (closingInfo && finalStatus === "closed") {
+    savedPdf = pdfFile;
+    console.log(c(DIM, L(`  └ 花了 ${((Date.now() - closeStepAt) / 1000).toFixed(1)} 秒`, `  └ took ${((Date.now() - closeStepAt) / 1000).toFixed(1)}s`)));
+    closingInfo = { ...closingInfo, step: "done", pdfOk: Boolean(pdfFile), pdf: pdfFile ? path.relative(workspace, pdfFile).split(path.sep).join("/") : "", error: pdfFile ? "" : lastPdfError || L("PDF 沒有產生", "The PDF wasn't made") };
+    dash?.notify?.(true);
+  }
   appendFileSync(logMd, L(`\n**結果：${message}**\n\n_總共 ${summary.turns} 棒、${summary.rounds} 輪；${ALL_AI.filter((n) => summary.per[n].turns).map((n) => `${n} ${fmtSecs(summary.per[n].secs)}`).join("，") || "沒有人上場"}；${describeChanges(summary.changes)}_\n`, `\n**Result: ${message}**\n\n_${summary.turns} turns, ${summary.rounds} rounds in total; ${ALL_AI.filter((n) => summary.per[n].turns).map((n) => `${n} ${fmtSecs(summary.per[n].secs)}`).join(", ") || "nobody worked"}; ${describeChanges(summary.changes)}_\n`), "utf8");
   if (dash) {
     // 等一下，讓儀表板拿到最後的狀態再關
     await new Promise((r) => setTimeout(r, Number(process.env.COLLAB_DASH_LINGER_MS ?? 2500)));
+    // 從儀表板按結案的：多開一下，讓頁面拿到 PDF（拿到了就提早關）
+    if (closingInfo?.byDash && finalStatus === "closed" && savedPdf) {
+      const wait = Number(process.env.COLLAB_CLOSE_LINGER_MS ?? 60000);
+      if (wait > 0 && !pdfFetched) console.log(c(DIM, L(`儀表板再開 ${Math.round(wait / 1000)} 秒讓你拿 PDF（按 Ctrl+C 可以直接結束）`, `The dashboard stays open ${Math.round(wait / 1000)} more seconds so you can get the PDF (Ctrl+C to quit now)`)));
+      const until = Date.now() + wait;
+      while (!pdfFetched && Date.now() < until) await sleep(250);
+      // 拿到了：再開 10 秒（讓你按「在瀏覽器打開 PDF」），最後一次拿完 10 秒才關
+      while (pdfFetched && Date.now() < Math.min(until, lastPdfFetch + 10000)) await sleep(250);
+    }
     if (dash.close) dash.close();
     else dash.server.close();
   }
@@ -2458,6 +2513,8 @@ async function publishNow(tool) {
   }
 }
 function milestoneInput(body) {
+  // 已經在結案了：再按一次也回「好」，不要說「現在不是看成果的時候」
+  if (closingInfo && String(body?.action ?? "") === "close") return { ok: true, already: true };
   if (status !== "milestone" || !milestoneInfo || milestoneInfo.busy) return { ok: false, error: "現在不是看成果的時候" };
   const action = String(body?.action ?? "");
   if (action === "preview-rescan") {
@@ -2472,7 +2529,10 @@ function milestoneInput(body) {
     publishNow(tool);
     return { ok: true };
   }
-  if (action === "close") milestoneAction = { action };
+  if (action === "close") {
+    closingInfo = { step: "handoff", at: new Date().toISOString(), byDash: true };
+    milestoneAction = { action };
+  }
   else if (action === "continue") {
     const text = String(body.text ?? "").trim().slice(0, NOTE_MAX);
     if (!text) return { ok: false, error: "寫一下接下來要做什麼" };
@@ -2527,11 +2587,13 @@ async function milestone(final, message) {
 }
 /** 結案：寫交接文件、存報告、收掉子代理，然後結束 */
 async function closeProject(final, message) {
+  await closeStep("handoff");
   const sum = buildSummary();
   const doc = uiLang === "en" ? `# Handoff document: ${goal}\n\n_Closed: ${fmtDateTime()} · ${final ? "accepted" : "some items not yet passed"}_\n\n${milestoneInfo?.text ?? ""}\n\n## Numbers\n- ${sum.turns} turns, ${sum.rounds} rounds in total; AI working time ${fmtSecs(sum.totalSecs)}\n- Folder changes: ${describeChanges(sum.changes)}\n${tasks.length ? `\n## Task list (${tasks.filter((t) => t.done).length}/${tasks.length})\n${taskBlock(tasks, modules)}\n` : ""}${existsSync(specFile) ? "\nSpec: SPEC.md in the working folder\n" : ""}${previewInfo?.published ? `\nPreview link: ${previewInfo.published.url}\n` : ""}\nTo add features later: node collab.mjs --resume -w "${workspace}" "new requirement"\n` : `# 交接文件：${goal}\n\n_結案時間：${new Date().toLocaleString("zh-TW", { hour12: false })}　·　${final ? "驗收通過" : "還有沒通過的項目"}_\n\n${milestoneInfo?.text ?? ""}\n\n## 數字\n- 總共 ${sum.turns} 棒、${sum.rounds} 輪，AI 實際工作 ${fmtSecs(sum.totalSecs)}\n- 資料夾變化：${describeChanges(sum.changes)}\n${tasks.length ? `\n## 任務清單（${tasks.filter((t) => t.done).length}/${tasks.length}）\n${taskBlock(tasks, modules)}\n` : ""}${existsSync(specFile) ? "\n規格書：工作資料夾的 SPEC.md\n" : ""}${previewInfo?.published ? `\n預覽網址：${previewInfo.published.url}\n` : ""}\n之後想加功能：node collab.mjs --resume -w "${workspace}" "新的需求"\n`;
   try {
     writeFileSync(handoffFile, redact(doc), "utf8");
   } catch {}
+  await closeStep("cleanup");
   releaseWorkers();
   journal.write({ type: "closed", runId, handoff: ".collab/HANDOFF.md" });
   console.log(c(DIM, `交接文件：${handoffFile}`));

@@ -44,6 +44,9 @@ node scripts/test-server.mjs  # 儀表板伺服器：通行碼、只收本機、
 node scripts/test-sfx.mjs     # 音效：點過畫面才出聲、開關和音量、重播閘門、每種聲音都能合成
 node scripts/test-smoke.mjs   # 需求案號、子代理、驗收、PDF 報告
 node scripts/test-stop.mjs    # 緊急停止和冷卻真的會關掉整串程式
+node scripts/test-close.mjs   # 結案：每一步看得到、PDF 打得開、幾千個檔案也不會卡住
+node scripts/check-timeouts.mjs  # 每一個等待都有時間上限
+npm run test:browser          # 真的開瀏覽器把每個按鈕按一次（要先 npm i --no-save playwright && npx playwright install chromium）
 npm run test:english          # 英文模式：整個跑一次，終端機、檔案、PDF、畫面不能有任何中文（畫面部分要 jsdom）
 ```
 
@@ -66,6 +69,18 @@ npm run test:english          # 英文模式：整個跑一次，終端機、檔
 3. PR 說明照範本寫：**改之前**、**改之後**、怎麼做的、怎麼測的。
 4. 有對應的 Issue 就寫 `Closes #12`。
 5. 有人審過、測試都過了才合併。
+
+## 發版前的檢查清單（每一版都要照做）
+
+這份清單是為了擋住「我們這邊測過、你的電腦上卻壞掉」的錯誤。合併前一項一項打勾，有一項沒做到就不合併。
+
+1. **自動測試全過**：GitHub 上的 `test` 檢查在 **Windows、macOS、Linux** 都是綠色的（`.github/workflows/test.yml`）。它會用假 AI 跑完整流程（含結案和 PDF），再開真的瀏覽器把啟動頁、儀表板、PM 面板、結案後的**每一個按鈕都按一次**，按下去沒反應、頁面有程式錯誤都算失敗。
+2. **本機也跑過**：`npm test`、`npm run test:english`；有裝 Playwright 的話再跑 `npm run test:browser`。
+3. **沒有無聲的等待**：`node scripts/check-timeouts.mjs` 通過。新寫的「等別人」（執行外部程式、git、測試、網路請求）一定要有時間上限，到時要說清楚原因；真的要等你操作的（例如互動登入），在前一行寫 `// no-timeout: 原因`。
+4. **按鈕一定有回應**：新加的按鈕，按下去要馬上看得到東西（進度、訊息或結果）；做不到的時候要說為什麼，不能什麼都沒發生。要花時間的動作要顯示每一步，終端機也要印出來。
+5. **新功能的開關**：會改變流程的大功能預設關閉，啟動頁和指令都能打開。
+6. **文件**：`CHANGELOG.md` 和 `CHANGELOG.en.md` 條數一樣、英文版沒有中文；README 中英文一起改；看過介紹頁，改 `LANDING_CHECKED`。
+7. **部署**：合併後等 GitHub Pages 部署成功，打開網站確認新版本。
 
 ## 需求案號（A01、A02…）
 

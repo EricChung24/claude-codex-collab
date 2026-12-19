@@ -1,0 +1,64 @@
+# 每次推上來、每個 PR 都在 Windows、macOS、Linux 上跑一遍（公開的 repo 免費）。
+# 用假 AI 跑完整流程（含結案、PDF），再開真的瀏覽器把每一個按鈕都按一次。
+# 有任何一項沒過，這個 PR 就不合併。
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: ${{ matrix.os }} · Node ${{ matrix.node }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, macos-latest, ubuntu-latest]
+        node: [20]
+        include:
+          - os: ubuntu-latest
+            node: 22
+    env:
+      NO_COLOR: "1"
+      CI: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Git identity for version points
+        run: |
+          git config --global user.name "ci"
+          git config --global user.email "ci@example.invalid"
+      - name: No silent waits
+        run: node scripts/check-timeouts.mjs
+      - name: Tests (fake AI, full flow incl. close-out)
+        run: npm test
+      - name: English mode
+        run: node scripts/test-english.mjs
+      - name: Install a browser for the click-every-button test
+        run: |
+          npm i --no-save --no-audit --no-fund playwright@1
+          npx playwright install --with-deps chromium
+      - name: Click every button (launcher, dashboard, PM panel, close-out)
+        run: node scripts/test-browser.mjs
+        env:
+          COLLAB_REQUIRE_BROWSER: "1"
+      - name: Keep screenshots when something fails
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-${{ matrix.os }}-node${{ matrix.node }}
+          path: test-artifacts/
+          if-no-files-found: ignore
