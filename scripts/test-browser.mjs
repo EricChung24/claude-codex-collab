@@ -148,6 +148,8 @@ try {
     await L.page.selectOption("#guardmode", { index: 1 }).catch(() => {});
     await L.page.selectOption("#skillmode", { index: 1 }).catch(() => {});
     await L.page.selectOption("#pipemode", { index: lang === "en" ? 1 : 0 }).catch(() => {}); // 英文那次用流水線
+    await L.page.selectOption("#swarmmode", { index: lang === "en" ? 0 : 1 }).catch(() => {}); // 中文那次開蜂群
+    await L.page.selectOption("#securemode", { index: lang === "en" ? 0 : 1 }).catch(() => {}); // 中文那次開資安防護
     await L.page.click("#start");
     const went = await waitFor(async () => /\/\?t=/.test(L.page.url()) && L.page.url() !== url, 30000, `${lang}：按「開始」以後跳到儀表板`);
     if (!went) { await L.page.screenshot({ path: path.join(ART, `${lang}-start.png`) }).catch(() => {}); continue; }
