@@ -226,7 +226,7 @@ cd socollab
 
 3. 重新打開：`node collab.mjs ui`（Windows 也可以雙擊 `start-collab.cmd`）。瀏覽器裡舊的啟動頁或儀表板分頁關掉，用新打開的那一頁。
 
-更新不會動到你的東西：帳號和設定存在 `~/.claude-codex-collab`，工作資料夾（`workspace`、`workspace-2`…）也不在 git 的管理範圍裡。想看現在是哪一版，打 `git log -1 --oneline`，或看 [CHANGELOG.md](CHANGELOG.md)。
+更新不會動到你的東西：帳號和設定存在 `~/.claude-codex-collab`，工作資料夾（`workspace`、`workspace-2`…）和每個專案的紀錄（`.collab`）也不在 git 的管理範圍裡。詳細看下面的「[更新 SoCollab 後，紀錄還在嗎](#更新-socollab-後紀錄還在嗎)」。想看現在是哪一版，打 `git log -1 --oneline`，或看 [CHANGELOG.md](CHANGELOG.md)。
 
 **更新時出現錯誤**
 
@@ -271,6 +271,7 @@ cd socollab
 - **部署預覽**：網頁專案做到一個段落時，成果區有「打開網站」，在你的電腦上看做好的網站（只有這台電腦看得到）。想要網路上的預覽網址，要你自己按「⬆ 發佈預覽網址」，才會用你登入好的 Vercel CLI 上傳；預設不會自動發佈，程式也不碰你的金鑰。
 - **學習模式**：在啟動頁或 PM 對話框打開 📚 學習模式，每一棒做完 PM 會用白話說明改了什麼、為什麼這樣做，再教一個觀念。會多用一些額度，隨時可以關。
 - **瀏覽器儀表板**：即時看誰在做、做到哪、要不要你處理。每一棒的輸出、改了哪幾行、分工表都看得到。
+- **版本控管**：每一棒有改檔案就自動存一個版本點，按「🕘 版本」看每一版改了什麼，需要時退回到某一版（退回前會先存一版，可以再退回來）。存在專案自己的 `.collab`，不碰你的 git、不推送。
 - **停止、冷卻、插話**：紅色按鈕立刻停；冷卻讓 AI 先放下工作等你；跑到一半可以補一句指示。
 - **差異上直接留意見**：打開某個檔案改了哪幾行，點任何一行寫意見，攢好幾則一起送給下一棒，AI 會知道是哪個檔案、第幾行。
 - **插話附檔案和截圖**：按 📎、把檔案拖進插話區，或貼上截圖，下一棒的 AI 會打開來看（存在 `.collab/attachments/`，子代理也看得到）。
@@ -690,6 +691,36 @@ node collab.mjs --resume -w .\todo-app
 
 然後從沒做完的那一棒重新開始，前面做完的不會重做。輪數用完還沒通過，也可以多給幾輪接著做：`--resume -r 5`。
 
+### 版本點：每一棒自動存一版，需要時退回
+
+AI 每做完一棒、有改到檔案，SoCollab 就把工作資料夾存成一個版本點；第一次開始前也會先存一個「AI 動手前」的起點。像玩遊戲的存檔點：做壞了可以回到某一關重來。
+
+- **看版本**：儀表板上方按「🕘 版本」，列出每一版（第幾棒、誰做的、幾點存的、改了哪些檔案）。點檔名看那一棒改了哪幾行。
+- **退回**：任務還在跑時，先按「🧊 冷卻」讓 AI 停下來，再按某一版的「↩ 退回到這一版」。檔案會變回那一版的樣子，之後才新增的檔案會刪掉。退回前會先把現在的樣子存一版，所以退錯了可以再退回來。下一棒的 AI 會收到通知，先看現在的檔案再接著做。
+- **任務結束後**：用終端機看和退回：
+
+  ```powershell
+  node collab.mjs history -w .\todo-app
+  node collab.mjs history restore 3 -w .\todo-app
+  ```
+
+  `3` 是清單上的編號（也可以填版本的短碼）。退回後再用 `--resume` 接著做，AI 一樣會收到通知。
+
+版本點存在那個專案自己的 `.collab\history.git`，**不會碰你自己的 git**：不改你的分支、不加遠端、不推送到網路上。只存工作資料夾裡的檔案，`.collab`、`.git`、`node_modules` 不算。需要電腦裝了 git（`node collab.mjs doctor` 會檢查）；沒有 git 照樣能跑，只是不存版本點。不想存可以加 `--no-versions`。
+
+### 更新 SoCollab 後，紀錄還在嗎
+
+在。每個專案的紀錄都放在那個工作資料夾的 `.collab` 裡：對話和每一棒的收據（`journal.jsonl`）、任務清單和案號、模組（`MODULES.md`）、子代理的分工紀錄（`SUBTASKS.md`）、工單、交接文件、PDF 結案報告、版本點（`history.git`）。帳號和設定在 `~/.claude-codex-collab`。這些都不在 SoCollab 的 git 管理範圍裡，所以 `git pull` 不會動到。
+
+- 用新版打開舊專案（例如 `--resume`）時，SoCollab 會先把舊的收據備份到 `.collab\backups\`，再寫上新的格式（`.collab\FORMAT.json` 記著格式和是哪一版 SoCollab）。舊紀錄一行都不改，新的只往後加。
+- 以前的專案沒有模組，接著做時會照案號的字母（A01、B01…）補上。
+
+會把紀錄弄丟的做法，請避開：
+
+- **整個 `socollab` 資料夾刪掉、換成新下載的 ZIP**：預設的工作資料夾（`workspace`、`workspace-2`…）就在 `socollab` 裡面，會一起不見。換之前先把它們搬出來，或乾脆用 `-w` 把工作資料夾放在 `socollab` 外面（例如 `-w $HOME\projects\todo-app`）。
+- **在 `socollab` 裡打 `git clean -fdx`**：這個指令會刪掉所有不歸 git 管的東西，包含工作資料夾。更新只要 `git pull` 就好。
+- **手動刪掉某個專案的 `.collab` 資料夾**：那個專案的紀錄和版本點就沒了。
+
 ### 規則檔
 
 第一次跑時會在 `.collab\RULES.md` 建立預設規則（只在工作資料夾裡工作、不碰 `.collab`、不連外部服務、不放密碼……）。你可以用記事本改：
@@ -731,8 +762,10 @@ notepad .\todo-app\.collab\RULES.md
 | `--port 7788` | 儀表板的連接埠（被占用時會自動換一個） |
 | `--no-open` | 不要自動打開瀏覽器 |
 | `--no-dashboard` | 完全不開儀表板，只看終端機 |
+| `--no-versions` | 不存版本點（預設每一棒有改檔案就存一版） |
 | `--lan` | 讓同一個 Wi-Fi 的手機也能看儀表板（請先看下面的風險） |
 | `doctor` | 健檢，不跑任務：`node collab.mjs doctor`（加 `-w 資料夾` 會一起檢查那個資料夾） |
+| `history` | 看版本點、退回：`node collab.mjs history -w 資料夾`、`node collab.mjs history restore 3 -w 資料夾` |
 | `ui` | 打開啟動頁：`node collab.mjs ui`（`--port 8000` 指定連接埠） |
 | `account` | 管理帳號：`node collab.mjs account`（見上面「換帳號」） |
 | `models` | 看有哪些模型可選：`node collab.mjs models` |
@@ -795,6 +828,9 @@ socollab\
 ├─ lib\workers.mjs         子代理：拆工作、依賴分批、複製資料夾、照負責的檔案合併回來、分工紀錄
 ├─ lib\modules.mjs         案號的模組（A 畫面、B 後端…）、猜模組和角色、子代理的標籤
 ├─ lib\labels.mjs          儀表板的標籤（模組顏色、角色圖示、案號）和篩選、改模組名稱
+├─ lib\versions.mjs        版本點：存在專案自己的 .collab\history.git，存版本、看差異、退回（不碰你的 .git）
+├─ lib\versions-ui.mjs     儀表板的「🕘 版本」視窗
+├─ lib\history-cli.mjs     node collab.mjs history 指令（看版本、退回）
 ├─ lib\secrets.mjs         內建金鑰規則、掃描、遮住金鑰
 ├─ lib\models.mjs          模型清單、子代理「低一階」怎麼選
 ├─ models.json             Claude 模型的名稱和高低順序（可以自己改）

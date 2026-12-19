@@ -228,7 +228,7 @@ This makes a `socollab` folder in your user folder (`~/socollab` on a Mac, `C:\U
 
 3. Start it again: `node collab.mjs ui` (on Windows you can also double-click `start-collab.cmd`). Close the old launcher or dashboard tabs in your browser and use the newly opened one.
 
-Updating doesn't touch your things: accounts and settings live in `~/.claude-codex-collab`, and workspaces (`workspace`, `workspace-2`…) aren't tracked by git. To see which version you have, run `git log -1 --oneline` or check [CHANGELOG.en.md](CHANGELOG.en.md).
+Updating doesn't touch your things: accounts and settings live in `~/.claude-codex-collab`, and workspaces (`workspace`, `workspace-2`…) and each project's records (`.collab`) aren't tracked by git. See "[Do records survive a SoCollab update?](#do-records-survive-a-socollab-update)" below for details. To see which version you have, run `git log -1 --oneline` or check [CHANGELOG.en.md](CHANGELOG.en.md).
 
 **If the update shows an error**
 
@@ -273,6 +273,7 @@ At most 3 rounds of "build → review" (change it with `--rounds`). To swap role
 - **Deploy preview**: when a web project reaches a milestone, the results panel has "Open the site" to view it on your computer (only this computer can see it). For a public preview link, you press "⬆ Publish preview link" yourself, and it uploads with the Vercel CLI you're already signed in to. Nothing is published automatically, and the program never touches your keys.
 - **Learning mode**: switch on 📚 Learning mode on the launcher or in the PM chat. After each turn the PM explains in plain words what changed and why, and teaches one idea. It uses some extra quota and can be switched off any time.
 - **Browser dashboard**: see live who is working, how far along it is and whether you're needed. Every turn's output, the lines it changed and the split table are there.
+- **Version control**: every turn that changes files saves a version point; press "🕘 Versions" to see what each version changed and roll back when needed (the current state is saved first, so you can undo it). Stored in the project's own `.collab`; your git is never touched and nothing is pushed.
 - **Stop, cool down, interject**: the red button stops at once; cool-down makes the AIs put their work down and wait for you; you can add an instruction mid-run.
 - **Comment right on the diff**: open what changed in a file, click any line and write a comment, then send several at once to the next turn; the AI knows which file and line you mean.
 - **Attach files and screenshots to a note**: press 📎, drag files onto the note area or paste a screenshot, and the next AI opens them (saved in `.collab/attachments/`; sub-agents see them too).
@@ -696,6 +697,36 @@ It tells you first:
 
 Then it restarts the unfinished turn without redoing earlier ones. If the rounds ran out without approval, give it more rounds: `--resume -r 5`.
 
+### Version points: a version after every turn, roll back when needed
+
+Each time an AI finishes a turn that changed files, SoCollab saves the work folder as a version point; before the first turn it also saves a "Before the AIs started" starting point. Think of save points in a game: if something goes wrong, go back to a level and try again.
+
+- **See versions**: press "🕘 Versions" at the top of the dashboard to list every version (which turn, who did it, when it was saved, which files changed). Click a file to see which lines that turn changed.
+- **Roll back**: while the task is running, press "🧊 Cool down" so no AI is working, then press "↩ Roll back to this" on a version. Files change back to that version, and files added after it are removed. The current state is saved as a version first, so a wrong rollback can be undone. The next AI is told to look at the files as they are now before carrying on.
+- **After the task ends**: list and roll back in the terminal:
+
+  ```powershell
+  node collab.mjs history -w .\todo-app
+  node collab.mjs history restore 3 -w .\todo-app
+  ```
+
+  `3` is the number in the list (a version's short code works too). Then continue with `--resume`, and the AI is told about the rollback too.
+
+Version points live in that project's own `.collab\history.git` and **never touch your own git**: no changes to your branches, no remotes added, nothing pushed online. Only files in the work folder are saved; `.collab`, `.git` and `node_modules` are left out. It needs git on the computer (`node collab.mjs doctor` checks); without git everything still runs, just without version points. Add `--no-versions` if you don't want them.
+
+### Do records survive a SoCollab update?
+
+Yes. Each project's records live in that work folder's `.collab`: chats and the receipt for every turn (`journal.jsonl`), the task list and case IDs, modules (`MODULES.md`), the sub-agent split log (`SUBTASKS.md`), briefs, handoff document, the PDF close-out report and version points (`history.git`). Accounts and settings live in `~/.claude-codex-collab`. None of this is tracked by SoCollab's own git, so `git pull` doesn't touch it.
+
+- When a new version opens an old project (for example with `--resume`), SoCollab first backs up the old receipts to `.collab\backups\`, then writes the new format (`.collab\FORMAT.json` records the format and which SoCollab version wrote it). No old line is changed; new ones are only added.
+- Older projects without modules get them from their case ID letters (A01, B01…) when you continue them.
+
+What would lose records, so please avoid it:
+
+- **Deleting the whole `socollab` folder and replacing it with a newly downloaded ZIP**: the default work folders (`workspace`, `workspace-2`…) are inside `socollab` and go with it. Move them out first, or keep work folders outside `socollab` with `-w` (for example `-w $HOME\projects\todo-app`).
+- **Running `git clean -fdx` inside `socollab`**: it deletes everything git doesn't track, work folders included. `git pull` is all an update needs.
+- **Deleting a project's `.collab` folder by hand**: that project's records and version points are gone.
+
 ### The rules file
 
 The first run creates default rules in `.collab\RULES.md` (work only inside the workspace, don't touch `.collab`, don't connect to outside services, don't store passwords…). You can edit it in Notepad:
@@ -737,8 +768,10 @@ After you edit it, both AIs reread and confirm it before their next turn. If eit
 | `--port 7788` | The dashboard's port (switches automatically if taken) |
 | `--no-open` | Don't open the browser automatically |
 | `--no-dashboard` | No dashboard at all, terminal only |
+| `--no-versions` | Don't save version points (by default every turn that changes files saves one) |
 | `--lan` | Let phones on the same Wi-Fi see the dashboard (read the risks below first) |
 | `doctor` | Health check, no run: `node collab.mjs doctor` (add `-w folder` to check that folder too) |
+| `history` | List version points and roll back: `node collab.mjs history -w folder`, `node collab.mjs history restore 3 -w folder` |
 | `ui` | Open the launcher: `node collab.mjs ui` (`--port 8000` picks the port) |
 | `account` | Manage accounts: `node collab.mjs account` (see "Switching accounts" above) |
 | `models` | List available models: `node collab.mjs models` |
@@ -801,6 +834,9 @@ socollab\
 ├─ lib\workers.mjs         Sub-agents: splitting work, waves for dependencies, copying folders, merging back by owned files, the split log
 ├─ lib\modules.mjs         Case ID modules (A screens, B back end …), guessing modules and roles, sub-agent labels
 ├─ lib\labels.mjs          The dashboard's labels (module colours, role icons, case IDs), filters and module renaming
+├─ lib\versions.mjs        Version points: kept in the project's own .collab\history.git; save, diff, roll back (your .git is never touched)
+├─ lib\versions-ui.mjs     The dashboard's "🕘 Versions" window
+├─ lib\history-cli.mjs     The node collab.mjs history command (list versions, roll back)
 ├─ lib\secrets.mjs         Built-in secret rules, scanning, masking
 ├─ lib\models.mjs          Model list, choosing "one tier lower" for sub-agents
 ├─ models.json             Claude model names and their tier order (edit freely)
