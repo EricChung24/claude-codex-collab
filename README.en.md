@@ -298,6 +298,8 @@ At most 3 rounds of "build → review" (change it with `--rounds`). To swap role
 - **Version control**: every turn that changes files saves a version point; press "🕘 Versions" to see what each version changed and roll back when needed (the current state is saved first, so you can undo it). Stored in the project's own `.collab`; your git is never touched and nothing is pushed.
 - **Branch graph**: press "🌿 Branches" to see one commit per row, like VS Code, with colored lines for branches and merges and small labels for branch names, tags and HEAD. Click a row to see the files it changed and the line-by-line diff. Switch between the project's own git and SoCollab version points. It's read-only: no branch switches, commits or pushes.
 - **Quality guard (off by default, opt in)**: runs tests after every build (no sign-off until they pass), flags changes to another module's files, finds duplicate code and asks the AIs for lean code.
+- **Swarm mode (off by default)**: the queen sends workers by module; each gets only its own module's files, changes to another module aren't put back, and module tests plus the full regression run when they're done.
+- **Security mode (off by default)**: dangerous commands stop and ask you, links pointing outside the project are removed, keys are hidden before tickets go out, new packages are flagged, and the review adds a security check. Its limits are in the "Security mode" section.
 - **AIs pick their own skills (off by default, opt in)**: while planning, the AI checks which skills (how-to guides) the project and your computer have, gives each task one, and the AI doing it gets the guide; missing ones are only looked up in trusted sources, scanned for risk and license, and installed after you press Install on the dashboard.
 - **No setting up again after an update**: accounts, the launcher's choices, picked models, saved templates and the launcher's access code live in `.claude-codex-collab` in your home folder, so `git pull` or a new ZIP never loses them; templates and models old versions kept in the program folder move over the first time you open it. `node collab.mjs where` shows where they are.
 - **API key mode (optional)**: if you have no plan and only an API key, one AI can use the key instead. The key goes into your computer's own safe, the screen only shows its last 4 characters, and a usage limit stops the run when reached.
@@ -830,6 +832,47 @@ B Back end & API
 ```
 
 Good to know: tests run in your workspace with key and password environment variables removed, up to 5 minutes each (change it with `--test-timeout 300`). To keep the checks but not run tests, add `--no-tests`. The checks add a little time to each turn (depending on your tests); they don't make the AIs several times faster, they make them break less.
+
+### Swarm mode: workers by module (optional)
+
+**Off by default**, so the flow stays as before. To use it, pick "On" under "Swarm mode" on the launcher, or add `--swarm` to the command (the choice is remembered).
+
+Once on, the planning AI acts as the "queen", splits the work by module and sends "workers" (sub-agents):
+
+1. **Each worker gets only its own module's files**: a worker's folder holds its module's files plus shared files that belong to no module (such as `README.md`); other modules' files are left out. To use another module, it follows the "Interface:" written in `.collab/MODULES.md`.
+2. **Changes to another module aren't put back**: if a worker changes another module's file, the merge stops it, and the split table says "not put back". So the worker on B can't break A on the way.
+3. **Checked as it lands**: once a worker is merged back, its module's tests run right away (the "Test:" line); when all are done, the full regression suite runs, and **an APPROVED from the reviewer doesn't count until it passes**.
+4. **Conservative numbers**: 2 workers even with no sub-agents set; at most 4 at once and 2 per AI, scheduled as a pipeline (a part starts as soon as the part it waits for is done).
+
+A module with no "Files:" line can't be isolated, so that worker gets the whole folder, and the split table says so. The planning AI is asked to write each module's files, interface and tests first, and you can edit `.collab/MODULES.md` yourself.
+
+Good to know: more workers use more quota; isolation means "files not given, changes not put back", not an operating-system sandbox, so a worker can still run commands in its own folder.
+
+### Security mode (optional)
+
+**Off by default**, so the flow stays as before. To use it, pick "On" under "Security mode" on the launcher, or add `--secure` to the command (the choice is remembered).
+
+Once on, it does the following:
+
+| Protection | How |
+|---|---|
+| Dangerous commands ask you first | If an AI runs a command on the list (sudo, git push, publishing a package, ssh, running a download straight away, reading key files such as `~/.ssh`…), work stops after that turn and the dashboard says "Needs you"; if it looks fine press Continue, if not press Emergency stop and roll back with Versions. Without the dashboard, delete `.collab/PAUSE` to carry on. |
+| Your own list | In `.collab/SECURITY.md`, under "Other commands to ask me first", one per line (for example `` `docker push` ``). |
+| Claude is blocked outright | Claude Code gets a deny list, so the commands on it can't run at all. |
+| Codex sandbox | Codex builds with `workspace-write`: it can only write to the work folder and has no network by default (so installing packages may fail; its report says so). |
+| No paths out of the project | Links (symlinks) an AI makes that point outside the project are removed; links are never put back when helpers are merged anyway. |
+| Keys hidden before sending | Key-like strings in tickets, notes and attachments are hidden before they go to an AI. Changed files are always scanned for keys (on or off). |
+| New packages flagged | New packages in `package.json`, `requirements.txt`, `pyproject.toml`, `go.mod`, `Cargo.toml`, `Gemfile` or `composer.json` show in the terminal, on the dashboard and in the review. |
+| Security check in the review | The reviewing AI gets a security checklist and what was found in the last build; anything unsafe can't pass. |
+| Dashboard on this computer only | It always listens on 127.0.0.1 with a pass code in the link; `--lan` is ignored. |
+
+**Limits (please read)**:
+
+- Commands run by Codex and Gemini can only be checked against the list afterwards: work stops and asks you, but the command has already run. Only Claude (deny list) and Codex's folder sandbox stop things beforehand.
+- Gemini CLI has no folder sandbox (that needs Docker), so security mode can't stop it writing outside the folder.
+- The list matches text, so a command written another way (for example inside a script) may not match.
+- New packages are only flagged, not judged; look-alike fake packages are caught by the review and by you.
+- This lowers risk; it's not a guarantee. For important projects, use version points and git, and run on a computer you trust.
 
 ### Do accounts and settings survive an update?
 

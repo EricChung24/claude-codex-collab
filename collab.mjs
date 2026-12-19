@@ -41,6 +41,8 @@ import { gitApi, gitSnapshot } from "./lib/gitgraph.mjs";
 import { installSkill, installedSkills, listSkills, parseSuggest, removeSkill, searchSkills, skillAsk, skillBodies, skillsInText } from "./lib/skills.mjs";
 import { ensureModules, idsIn, letterOf, modulesFileText, modulesRule, nextLetter, parseModules, parseModulesFile, subLabels } from "./lib/modules.mjs";
 import { crossModule, detectTestCmd, findDupes, guardReport, leanReviewAsk, leanRules, parseAllTests, runTest, testPlan, touchedModules } from "./lib/quality.mjs";
+import { CLAUDE_DENY, DANGER_RULES, SECURITY_FILE_EN, SECURITY_FILE_ZH, auditCommands, escapingLinks, newDeps, parseExtraDanger, readDeps, removeLinks, scrubPrompt, secureRules, securityReviewAsk } from "./lib/security.mjs";
+import { SWARM_MAX, SWARM_PER_AI, foreignOwner, queenAsk, swarmFilter, swarmSize, workerAsk as swarmWorkerAsk } from "./lib/swarm.mjs";
 import { BUILTIN_SECRET_FILES, SECRET_FILE_EXCEPTIONS, SECRET_RULES_EN, SECRET_RULES_ZH, redact, scanChangedFiles, secretRules } from "./lib/secrets.mjs";
 
 const PKG_VERSION = (() => {
@@ -99,6 +101,8 @@ const HELP = `
   --guard                    打開「品質守門」：每一棒實作完跑測試（沒過不能驗收）、標出跨模組修改、找重複程式碼、要求 AI 寫精簡（預設關閉）
   --pipeline                 子代理改用流水線：等的那份做完就馬上開工、每份做完馬上合併，不用一整批等（預設關閉，照原本一批一批）
   --max-per-ai <n>           流水線時，同一個 AI 同時最多開幾份（預設 3；超過的排隊，儀表板會寫原因）
+  --swarm                    蜂群模式：女王照模組派工蜂，每隻只拿自己模組的檔案，做完跑自己的測試和整套回歸（預設關閉）
+  --secure                   資安防護：危險指令先停下來問你、拿掉指向專案外面的捷徑、送給 AI 前遮掉金鑰、標出新套件、審查加資安檢查（預設關閉）
     --no-tests               品質守門打開時，不自動跑測試；--test-timeout 300 每個測試最多幾秒
   --skills                   打開「AI 自己挑 skill」（預設關閉，流程和原本一樣；啟動頁也有這個開關）
   --learn                    學習模式：每一棒做完，PM 用白話解說改了什麼、為什麼這樣做（會多用一些額度；儀表板也能開關）
@@ -199,6 +203,8 @@ Options:
   --guard                    Turn on "quality guard": run tests after every build (no sign-off until they pass), flag cross-module changes, find duplicate code, ask for lean code (off by default)
   --pipeline                 Run sub-agents as a pipeline: a part starts as soon as the parts it waits for are done, and each part is merged as soon as it finishes, instead of waiting for a whole wave (off by default)
   --max-per-ai <n>           With --pipeline, how many parts one AI runs at once (default 3; the rest queue, and the dashboard says why)
+  --swarm                    Swarm mode: the queen sends workers by module; each gets only its module's files, then its own tests and the full regression run (off by default)
+  --secure                   Security mode: dangerous commands stop and ask you, links pointing outside the project are removed, keys are hidden before tickets go out, new packages are flagged, the review adds a security check (off by default)
     --no-tests               With the guard on, don't run tests automatically; --test-timeout 300 caps each test in seconds
   --skills                   Turn on "AIs pick their own skills" (off by default, so the flow stays as before; also a switch on the launcher)
   --learn                    Learning mode: after each turn the PM explains in plain words what changed and why (uses some extra quota; can also be switched on the dashboard)
@@ -292,6 +298,8 @@ try {
       skills: { type: "boolean", default: false },
       guard: { type: "boolean", default: false },
       pipeline: { type: "boolean", default: false },
+      swarm: { type: "boolean", default: false },
+      secure: { type: "boolean", default: false },
       "max-per-ai": { type: "string", default: "3" },
       port: { type: "string", default: "7788" },
       "no-dashboard": { type: "boolean", default: false },
@@ -523,6 +531,9 @@ const opts = {
   allowShell: v["allow-shell"],
   perm: v.perm ?? (v["allow-shell"] ? "workspace" : "full"),
   timeoutMs: timeoutMin * 60_000,
+  // 資安防護：Claude 先擋掉危險指令；Codex 實作時改用「只能寫工作資料夾」的沙盒
+  secure: Boolean(v.secure),
+  claudeDeny: v.secure ? CLAUDE_DENY : undefined,
 };
 // ── 登入方式：預設用你登入的方案帳號；API key 模式要你自己打開（按用量計費） ──
 // 金鑰從系統保險箱拿出來，只放進 AI 子程序的環境變數；日誌、畫面、報告看到的都會換成「…末四碼」
@@ -715,8 +726,13 @@ const skillsOn = Boolean(v.skills);
 // 品質守門（改 B 不壞 A）也是預設關閉：加 --guard（啟動頁打開）才會跑測試、標跨模組、找重複、要求精簡
 const guardOn = Boolean(v.guard);
 // 子代理流水線（預設關閉）：等的那份做完就開工、每份做完就合併；同一個 AI 同時最多 --max-per-ai 份
-const pipeOn = Boolean(v.pipeline);
-const maxPerAi = Math.max(1, Math.min(8, Number(v["max-per-ai"]) || 3));
+// 蜂群模式（預設關閉）：一定用流水線排程、同一個 AI 最多 SWARM_PER_AI 隻、同時最多 SWARM_MAX 隻；做完一定跑測試
+const swarmOn = Boolean(v.swarm);
+const pipeOn = Boolean(v.pipeline) || swarmOn;
+const maxPerAi = swarmOn ? Math.min(SWARM_PER_AI, Math.max(1, Number(v["max-per-ai"]) || SWARM_PER_AI)) : Math.max(1, Math.min(8, Number(v["max-per-ai"]) || 3));
+// 資安防護（預設關閉）：危險指令先停下來問你、捷徑不准跑出專案、送出前遮金鑰、新套件標出來、審查加資安檢查
+const secureOn = Boolean(v.secure);
+const testsOn = guardOn || swarmOn; // 實作完跑測試（沒過不能驗收）
 let skillList = [];
 function refreshSkills() {
   if (!skillsOn) return (skillList = []);
@@ -911,6 +927,19 @@ syncBuiltinFile(protectFile, DEFAULT_PROTECT_ZH, DEFAULT_PROTECT_EN, ".collab/PR
 const protectRules = parseProtect(readFileSync(protectFile, "utf8"));
 // 金鑰類檔案一律受保護（不管 PROTECT.txt 怎麼寫）；.env.example 這類範例檔例外，但內容一樣會掃
 const secretFileRules = parseProtect(BUILTIN_SECRET_FILES.join("\n"));
+// 資安防護：危險指令清單（內建 + .collab/SECURITY.md 裡你加的）
+const securityFile = path.join(collabDir, "SECURITY.md");
+let dangerRules = DANGER_RULES;
+let lastSecurity = null; // 上一棒實作的資安發現，給審查看
+let securityHold = null; // 跑了危險指令，等你看過按「繼續」
+if (secureOn) {
+  try { syncBuiltinFile(securityFile, SECURITY_FILE_ZH, SECURITY_FILE_EN, ".collab/SECURITY.md"); } catch {}
+  try { dangerRules = [...DANGER_RULES, ...parseExtraDanger(readFileSync(securityFile, "utf8"))]; } catch {}
+  if (v.lan) {
+    console.log(c("\x1b[33m", L("資安防護打開時，儀表板只給這台電腦看：--lan 不用了", "With security mode on, the dashboard stays on this computer only: --lan is ignored")));
+    v.lan = false;
+  }
+}
 const projectFile = path.join(collabDir, "PROJECT.md"); // 專案指示：每一棒都會看
 const importFile = path.join(collabDir, "IMPORTED.md"); // 匯入的規格、流程圖
 const specFile = path.join(workspace, "SPEC.md"); // 規格書：之後每次都照它做
@@ -1117,6 +1146,7 @@ const publicState = () => ({
   acks: Object.fromEntries(ALL_AI.map((n) => [n, Boolean(acks[n])])),
   custom: CUSTOM.map((a) => a.name),
   pauseRequested: status === "running" && isPaused(),
+  swarm: swarmOn || undefined, secure: secureOn || undefined, securityHold: securityHold || undefined,
   stopping: stopper.signal.aborted && LIVE.has(status),
   notes: notes.map(({ id, text, to, deliveredTo }) => ({ id, text, to, deliveredTo })),
   turns: dashTurns,
@@ -1440,7 +1470,7 @@ This round, please:
 1. Look at what's in the folder now.
 2. Write an implementation plan: steps, files to create or change, and acceptance criteria (what counts as done).${existsSync(specFile) ? " The plan must follow the spec (SPEC.md)." : ""}
 3. Don't change any files yourself this round.
-4. Include a task list, one item per line in the form "- [ ] A01 task" (one case ID per item), each small enough to finish in one round (if a list already exists, keep its modules and case IDs and number new items after them). ${modulesRule(modules, true, { fields: guardOn })}${poolAsk()}${skillsOn ? skillAsk(refreshSkills(), true) : ""}
+4. Include a task list, one item per line in the form "- [ ] A01 task" (one case ID per item), each small enough to finish in one round (if a list already exists, keep its modules and case IDs and number new items after them). ${modulesRule(modules, true, { fields: guardOn || swarmOn })}${poolAsk()}${swarmOn ? queenAsk(true) : ""}${skillsOn ? skillAsk(refreshSkills(), true) : ""}
 End with a section starting "Instructions for ${coder.name}:" that says clearly what they should do.`;
   }
   const prior = doneWork.length ? "\n（這是接續之前中斷的任務，請先看交接簿和資料夾現況，在現有成果上規劃。）" : "";
@@ -1450,7 +1480,7 @@ End with a section starting "Instructions for ${coder.name}:" that says clearly 
 1. 先看看資料夾裡現在有什麼。
 2. 寫出實作計畫：步驟、要建立或修改的檔案、驗收標準（怎樣算做完）。${existsSync(specFile) ? "計畫要照規格書（SPEC.md）。" : ""}
 3. 這一輪不要自己改任何檔案。
-4. 附上任務清單，每項一行、用「- [ ] A01 任務」的格式（每項一個案號），每項小到一輪做得完（已經有清單就沿用原本的模組和案號，新的往後編）。${modulesRule(modules, false, { fields: guardOn })}${poolAsk()}${skillsOn ? skillAsk(refreshSkills(), false) : ""}
+4. 附上任務清單，每項一行、用「- [ ] A01 任務」的格式（每項一個案號），每項小到一輪做得完（已經有清單就沿用原本的模組和案號，新的往後編）。${modulesRule(modules, false, { fields: guardOn || swarmOn })}${poolAsk()}${swarmOn ? queenAsk(false) : ""}${skillsOn ? skillAsk(refreshSkills(), false) : ""}
 最後用一段「給 ${coder.name} 的指示：」開頭的文字，清楚交代對方要做什麼。`;
 }
 
@@ -1479,7 +1509,7 @@ ${tasks.some((t) => !t.done) ? `這一輪優先處理任務清單裡還沒完成
 
 /** 上一棒的測試沒過：實作者要先修 */
 function failingTests(en) {
-  if (!guardOn) return "";
+  if (!testsOn) return "";
   const bad = (lastGuard?.tests || []).filter((t) => !t.ok);
   if (!bad.length) return "";
   const body = bad.map((t) => `\`${t.cmd}\`\n${clip(t.out, 1500)}`).join("\n\n");
@@ -1497,7 +1527,7 @@ ${clip(lastFromCoder)}
 >>>
 
 ${lastSite ? `\nResult of opening the site in a real browser after the build (generated automatically; take it into account; JavaScript errors and failed loads usually need fixing):\n<<<Browser\n${siteSummary(lastSite)}\nBrowser>>>\n` : ""}
-${guardOn ? guardReport(lastGuard ?? {}, true).replace(/^\n+/, "") : ""}Open the related files yourself and check them against the goal and the acceptance criteria you set. Don't change any files yourself this round.${guardOn ? leanReviewAsk(true) : ""}
+${testsOn ? guardReport(lastGuard ?? {}, true).replace(/^\n+/, "") : ""}Open the related files yourself and check them against the goal and the acceptance criteria you set. Don't change any files yourself this round.${guardOn ? leanReviewAsk(true) : ""}${secureOn ? securityReviewAsk(lastSecurity, true) : ""}
 Include the updated task list ("- [x] A01 …" for done, "- [ ] A02 …" for not done, keeping the case IDs and the module headings) before APPROVED.
 - Give each item to fix its case ID too (for example "A02: the date format is wrong"), so ${coder.name} knows which one it is.
 - If everything meets the criteria: explain briefly why, and make the last line of your reply just the word APPROVED.
@@ -1510,7 +1540,7 @@ ${clip(lastFromCoder)}
 >>>
 
 ${lastSite ? `\n實作完之後，用真的瀏覽器打開網站檢查的結果（自動產生的，請一起考慮；JavaScript 錯誤和載入失敗通常要修）：\n<<<瀏覽器\n${siteSummary(lastSite)}\n瀏覽器>>>\n` : ""}
-${guardOn ? guardReport(lastGuard ?? {}, false).replace(/^\n+/, "") : ""}請親自打開相關檔案檢查，對照目標和你先前定的驗收標準。這一輪不要自己改任何檔案。${guardOn ? leanReviewAsk(false) : ""}
+${testsOn ? guardReport(lastGuard ?? {}, false).replace(/^\n+/, "") : ""}請親自打開相關檔案檢查，對照目標和你先前定的驗收標準。這一輪不要自己改任何檔案。${guardOn ? leanReviewAsk(false) : ""}${secureOn ? securityReviewAsk(lastSecurity, false) : ""}
 附上更新後的任務清單（「- [x] A01 …」做完的、「- [ ] A02 …」還沒做的，案號和模組標題照原本的），放在 APPROVED 之前。
 - 要修正的項目也帶案號（例如「A02：日期格式不對」），${coder.name} 才知道是哪一項。
 - 如果全部都符合：簡短說明理由，並在回覆的「最後一行」只寫 APPROVED 這個字。
@@ -1553,6 +1583,19 @@ async function runTurn(agent, role, prompt, round) {
     pendingResume = null;
   }
 
+  // 資安防護：加上資安規則；送出前把像金鑰的字串遮掉；記下開始前的套件和捷徑
+  let scrubbed = 0, depsBefore = null, linksBefore = null;
+  if (secureOn && role !== "ack") {
+    const sp = scrubPrompt(prompt + secureRules(uiLang === "en"));
+    prompt = sp.text;
+    scrubbed = sp.count;
+  }
+  if (secureOn) {
+    try { depsBefore = readDeps(workspace); } catch { depsBefore = {}; }
+    try { linksBefore = new Set(escapingLinks(workspace).map((l) => l.path)); } catch { linksBefore = new Set(); }
+  }
+  const toolLines = []; // 這一棒（含分身）跑過的指令，給資安防護對清單
+
   // 工單收據：這一棒實際交給 AI 的完整內容（儀表板可以點開看）
   let promptFile;
   try { promptFile = journal.saveTurnText(runId, n, agent.name, `${role}-prompt`, redact(prompt)); } catch {}
@@ -1569,6 +1612,10 @@ async function runTurn(agent, role, prompt, round) {
       if (dt.lines.length > 400) dt.lines.shift();
       dash?.notify?.(); // 有新的一行：馬上推給儀表板（會自己攢一下再送）
       if (style === "dim" && /^(🔧|📝)/u.test(line.trim())) recordOp(agent.name, n, line.trim());
+      if (secureOn) {
+        const bare = line.trim().replace(/^(?:［子\d+］|\[#\d+\]\s*)/u, "");
+        if (/^🔧/u.test(bare) && toolLines.length < 5000) toolLines.push(bare);
+      }
     }
   };
   const logFile = path.join(collabDir, agent.logName);
@@ -1635,9 +1682,28 @@ async function runTurn(agent, role, prompt, round) {
   const addHit = (h) => { if (!hits.some((x) => x.path === h.path)) hits.push(h); };
   for (const h of findProtected(changes, secretFileRules, Infinity)) if (!SECRET_FILE_EXCEPTIONS.test(h.path)) addHit({ ...h, why: L(`金鑰類檔案（${h.why.replace("符合保護規則 ", "")}）`, `key file (${h.why.replace("matches protection rule ", "")})`) });
   for (const h of scanChangedFiles(workspace, changes)) addHit(h);
+  // 資安防護：對危險指令清單、找新套件、拿掉指向專案外面的捷徑
+  if (secureOn) {
+    const danger = auditCommands(toolLines, dangerRules, uiLang === "en");
+    let deps = [];
+    try { deps = newDeps(depsBefore || {}, readDeps(workspace)); } catch {}
+    let links = [];
+    try { links = escapingLinks(workspace).filter((l) => !linksBefore?.has(l.path)); } catch {}
+    const removed = removeLinks(workspace, links);
+    const sec = { danger, deps, links, removed, scrubbed };
+    if (danger.length || deps.length || links.length || scrubbed) {
+      dt.security = sec;
+      journal.write({ type: "security", runId, n, ...sec });
+      if (danger.length) say(L(`🛡 對到危險指令清單：${danger.map((d) => `${d.cmd}（${d.why}）`).join("、")}`, `🛡 Matched the dangerous-command list: ${danger.map((d) => `${d.cmd} (${d.why})`).join(", ")}`));
+      if (deps.length) say(L(`📦 新套件：${deps.map((d) => `${d.eco} ${d.name}`).join("、")}（審查會檢查）`, `📦 New packages: ${deps.map((d) => `${d.eco} ${d.name}`).join(", ")} (the review will check them)`));
+      if (links.length) say(L(`🛡 拿掉了指向專案外面的捷徑：${links.map((l) => l.path).join("、")}`, `🛡 Removed links pointing outside the project: ${links.map((l) => l.path).join(", ")}`));
+      if (scrubbed) say(L(`🛡 送出工單前遮掉了 ${scrubbed} 個像金鑰的字串`, `🛡 Hid ${scrubbed} key-like string${scrubbed === 1 ? "" : "s"} before sending the ticket`), "dim");
+    }
+    if (role === "code") lastSecurity = sec;
+  }
   const textFile = journal.saveTurnText(runId, n, agent.name, role, res.text || "");
   let approved = role === "review" && res.ok && lastLineIs(res.text, "APPROVED");
-  const testBlocked = guardOn && approved && Boolean(lastGuard?.tests?.some((t) => !t.ok));
+  const testBlocked = testsOn && approved && Boolean(lastGuard?.tests?.some((t) => !t.ok));
   if (testBlocked) approved = false; // 測試沒過：審查者寫了 APPROVED 也不算
   journal.write({
     type: "turn_end", runId, n, agent: agent.name, role, round,
@@ -1672,6 +1738,20 @@ async function runTurn(agent, role, prompt, round) {
     } else {
       await approvalGate(req, before);
     }
+  }
+
+  // 資安防護：跑了危險指令清單上的指令 → 先停下來，等你看過按「繼續」（不放心就按緊急停止）
+  if (secureOn && dt.security?.danger?.length && !res.stopped && !res.cooled && !stopper.signal.aborted) {
+    securityHold = { n, agent: agent.name, hits: dt.security.danger };
+    journal.write({ type: "security_hold", runId, n, hits: dt.security.danger });
+    console.log(c("\x1b[33m" + BOLD, L(`🛡 第 ${n} 棒跑了危險指令清單上的指令，先停下來。看過沒問題就在儀表板按「▶ 繼續」，不放心就按緊急停止（版本點可以退回）。`, `🛡 Turn ${n} ran a command on the dangerous list, so work is on hold. If it looks fine, press Continue on the dashboard; if not, press Emergency stop (you can roll back with Versions).`)));
+    // 沒開儀表板時用 .collab/PAUSE 檔案停：刪掉它就繼續（儀表板的「繼續」也會刪掉它）
+    try { writeFileSync(pauseFile, L("資安防護停下來了：看過沒問題就刪掉這個檔案（或在儀表板按「繼續」）\n", "Held by security mode: delete this file (or press Continue on the dashboard) to carry on\n"), "utf8"); } catch {}
+    if (dash) pauseWanted = true;
+    dash?.notify?.();
+    await waitIfPaused();
+    securityHold = null;
+    if (stopper.signal.aborted) await finish("stopped", L(`■ 已緊急停止（資安防護停下來的第 ${n} 棒之後）。之後可以用 --resume 接著做。`, `■ Emergency stop (after turn ${n}, held by security mode). Continue later with --resume.`));
   }
 
   // 版本點：這一棒有改檔案就存一版（受保護檔案被還原的話，存的是還原後的樣子）
@@ -1732,7 +1812,7 @@ const modulesFile = path.join(collabDir, "MODULES.md");
 let modulesFileSeen = "";
 function saveModulesFile() {
   if (!modules.length) return;
-  const text = modulesFileText(modules, uiLang === "en", { allTests: allTestsCmd, guard: guardOn });
+  const text = modulesFileText(modules, uiLang === "en", { allTests: allTestsCmd, guard: guardOn || swarmOn });
   if (text === modulesFileSeen) return;
   try {
     writeFileSync(modulesFile, text, "utf8");
@@ -2644,7 +2724,9 @@ function workerPool() {
   const order = [first, ...AI_NAMES.filter((n) => n !== first)];
   const out = [];
   for (let k = 0; k < Math.max(...AI_NAMES.map((n) => counts[n] || 0)); k++) for (const name of order) if (k < (counts[name] || 0)) out.push(name);
-  return out.slice(0, MAX_TOTAL_WORKERS);
+  // 蜂群：沒設子代理也會派工蜂（實作那位 AI 的分身）；數量保守，最多 SWARM_MAX 隻
+  if (swarmOn && !out.length) for (let k = 0; k < swarmSize(0); k++) out.push(first);
+  return out.slice(0, swarmOn ? SWARM_MAX : MAX_TOTAL_WORKERS);
 }
 /**
  * 實作時的分工位置：設了子代理就一定分工。
@@ -2691,7 +2773,7 @@ async function runWorkers(agent, prompt, subsIn, dt, say, logFile, round, signal
     status: x.wave > 1 ? "waiting" : "running", waitWhy: x.wave > 1 ? (pipeOn ? { deps: x.deps } : { wave: x.wave, deps: x.deps }) : undefined, pipe: pipeOn || undefined, agent: who[k], model: modelAt(k), last: "", startedAt: Date.now(),
   }));
   if (waves > 1) dt.workersWaves = waves;
-  dt.workersMode = pipeOn ? "pipeline" : "waves";
+  dt.workersMode = swarmOn ? "swarm" : pipeOn ? "pipeline" : "waves";
   const helpers = who.filter((_, k) => !isMain[k]);
   const whoText = isMain.some(Boolean) ? L(`${agent.name} 本人 + ${poolWho(helpers)}`, `${agent.name} itself + ${poolWho(helpers)}`) : poolWho(helpers);
   const tag = (x) => [x.mod, x.roleName, ...(x.ids || [])].filter(Boolean).join(" ");
@@ -2706,9 +2788,13 @@ async function runWorkers(agent, prompt, subsIn, dt, say, logFile, round, signal
     w.startedAt = Date.now();
     w.waitMs = w.startedAt - turnStart;
     w.waitSecs = Math.round(w.waitMs / 1000);
+    // 蜂群：工蜂的資料夾只放自己模組的檔案和共用檔（模組沒寫「檔案：」就給整份）
+    const letter = sub.mod || "";
+    const visible = swarmOn ? swarmFilter(modules, letter) : null;
     try {
       // 非同步複製：好幾份同時複製，不會一份一份排隊、也不會卡住儀表板
-      await copyWorkspaceAsync(workspace, dir);
+      const got = await copyWorkspaceAsync(workspace, dir, { include: visible });
+      if (swarmOn) w.swarm = { letter: letter || undefined, isolated: Boolean(visible), files: got?.files ?? 0 };
     } catch (err) {
       w.status = "failed";
       return { i, ok: false, error: `複製資料夾失敗：${err?.message ?? err}` };
@@ -2718,7 +2804,7 @@ async function runWorkers(agent, prompt, subsIn, dt, say, logFile, round, signal
       if (line) w.last = redact(line).slice(0, 160);
       say(String(text).split(/\r?\n/).map((l) => (l.trim() ? L(`［子${i}］${l}`, `[#${i}] ${l}`) : l)).join("\n"), style);
     };
-    const p = workerPrompt({ base: prompt, sub: { ...sub, slot: i }, i, total: subs.length, others: subs.map((o, j) => ({ ...o, slot: j + 1 })).filter((_, j) => j !== k), main: isMain[k] });
+    const p = workerPrompt({ base: prompt, sub: { ...sub, slot: i }, i, total: subs.length, others: subs.map((o, j) => ({ ...o, slot: j + 1 })).filter((_, j) => j !== k), main: isMain[k] }) + (swarmOn ? swarmWorkerAsk({ letter, isolated: Boolean(visible), count: w.swarm?.files ?? 0 }, en) : "");
     let r;
     try {
       r = v.mock
@@ -2730,7 +2816,18 @@ async function runWorkers(agent, prompt, subsIn, dt, say, logFile, round, signal
     w.status = r.ok ? "ok" : r.stopped || signal.aborted ? "stopped" : "failed";
     w.workMs = Date.now() - w.startedAt;
     w.secs = Math.round(w.workMs / 1000);
-    return { i, dir, agent: who[k], files: sub.files, ...r };
+    return { i, dir, agent: who[k], files: sub.files, visible: visible || undefined, foreign: visible ? (rel) => foreignOwner(rel, modules, letter) : undefined, ...r };
+  };
+  // 蜂群：工蜂合併回正本後，馬上在正本跑它那個模組的測試（MODULES.md 的「測試：」）
+  const moduleTest = async (k) => {
+    const w = dt.workers[k];
+    const m = modules.find((x) => x.letter === subs[k].mod);
+    if (!swarmOn || !m?.test || v["no-tests"] || w.status !== "ok" || signal.aborted) return;
+    w.test = { running: true, cmd: m.test };
+    dash?.notify?.();
+    const r = await runTest(m.test, { cwd: workspace, timeoutMs: Math.max(10, Number(v["test-timeout"]) || 300) * 1000, signal });
+    w.test = { ok: r.ok, cmd: m.test, secs: r.secs, timedOut: r.timedOut || undefined, out: r.ok ? undefined : String(r.out || "").slice(-1500) };
+    say(r.ok ? L(`🐝 #${k + 1} 模組 ${m.letter} 的測試通過（${r.secs} 秒）`, `🐝 #${k + 1}: module ${m.letter} tests passed (${r.secs}s)`) : L(`🐝 #${k + 1} 模組 ${m.letter} 的測試沒過：${String(r.out || "").split("\n").slice(-2).join(" ").slice(0, 160)}`, `🐝 #${k + 1}: module ${m.letter} tests failed: ${String(r.out || "").split("\n").slice(-2).join(" ").slice(0, 160)}`), "dim");
   };
   const skipFor = (k, blocked) => {
     dt.workers[k].status = "skipped";
@@ -2775,7 +2872,7 @@ async function runWorkers(agent, prompt, subsIn, dt, say, logFile, round, signal
         let r;
         try { r = await runOne(subs[k], k); } finally { releaseSlot(k); }
         // 做完就合併（一次合併一份，免得互相蓋掉）
-        mergeChain = mergeChain.then(() => { if (!signal.aborted) addMerged(mergeBack(workspace, [r], base)); });
+        mergeChain = mergeChain.then(async () => { if (!signal.aborted) { addMerged(mergeBack(workspace, [r], base)); await moduleTest(k); } });
         await mergeChain;
         return r;
       })();
@@ -2810,7 +2907,7 @@ async function runWorkers(agent, prompt, subsIn, dt, say, logFile, round, signal
     const workMs = ran.reduce((a, w) => a + w.workMs, 0);
     const waitMs = ran.reduce((a, w) => a + (w.waitMs || 0), 0);
     const wall = r1(wallMs), work = r1(workMs), wait = r1(waitMs);
-    dt.workersStats = { mode: pipeOn ? "pipeline" : "waves", wall, work, wait, parallel: Math.round((workMs / wallMs) * 10) / 10, waitPct: workMs + waitMs ? Math.round((waitMs / (workMs + waitMs)) * 100) : 0 };
+    dt.workersStats = { mode: swarmOn ? "swarm" : pipeOn ? "pipeline" : "waves", wall, work, wait, parallel: Math.round((workMs / wallMs) * 10) / 10, waitPct: workMs + waitMs ? Math.round((waitMs / (workMs + waitMs)) * 100) : 0 };
     say(L(`🧬 子代理：這一棒實際花 ${wall} 秒，${ran.length} 份加起來做了 ${work} 秒（同時做 ${dt.workersStats.parallel} 倍），等待佔 ${dt.workersStats.waitPct}%${pipeOn ? "（流水線）" : ""}`, `🧬 Sub-agents: this turn took ${wall}s; the ${ran.length} parts worked ${work}s in total (${dt.workersStats.parallel}× at once); waiting was ${dt.workersStats.waitPct}%${pipeOn ? " (pipeline)" : ""}`), "dim");
   }
   results.sort((a, b) => a.i - b.i);
@@ -2825,7 +2922,7 @@ async function runWorkers(agent, prompt, subsIn, dt, say, logFile, round, signal
     const out = merged.outside.filter((o) => o.from === w.i).map((o) => o.path).slice(0, 12);
     if (out.length) w.outside = out;
   }
-  journal.write({ type: "workers_end", runId, n: dt.n, results: results.map((r) => ({ i: r.i, ok: r.ok, skipped: r.skipped || undefined })), stats: dt.workersStats, applied: merged.applied.map((a) => a.path), conflicts: merged.conflicts, outside: merged.outside });
+  journal.write({ type: "workers_end", runId, n: dt.n, results: results.map((r) => ({ i: r.i, ok: r.ok, skipped: r.skipped || undefined })), stats: dt.workersStats, swarm: swarmOn ? dt.workers.map((w) => ({ ...(w.swarm || {}), test: w.test ? { ok: w.test.ok, cmd: w.test.cmd } : undefined })) : undefined, applied: merged.applied.map((a) => a.path), conflicts: merged.conflicts, outside: merged.outside });
   // 分工紀錄：一棒一段，寫進 .collab/SUBTASKS.md（新的在上面，太長就把舊的剪掉）
   try {
     const f = path.join(collabDir, "SUBTASKS.md");
@@ -2856,7 +2953,7 @@ async function runWorkers(agent, prompt, subsIn, dt, say, logFile, round, signal
   const table = L("| 份 | 標籤 | 誰 | 負責 | 放回的檔案 | 結果 |\n|---|---|---|---|---|---|\n", "| Part | Labels | Who | Doing | Files put back | Result |\n|---|---|---|---|---|---|\n") +
     results.map((r) => `| ${r.i} | ${labelOf(r.i - 1)} | ${cell(whoLabel(r.i - 1))}${modelAt(r.i - 1) ? " · " + cell(modelAt(r.i - 1)) : ""} | ${cell(subs[r.i - 1].title)} | ${putOf(r)} | ${stateOf(r)} |`).join("\n");
   const conflictText = merged.conflicts.length
-    ? L(`；衝突（兩份改了同一個檔案，留負責那個檔案的那份，都沒說就留先交的）：${merged.conflicts.map((c) => `${c.path}（留 ${c.kept ?? "-"} 號，沒採用 ${c.dropped} 號）`).join("、")}`, `; conflicts (two parts changed the same file; the part that owns the file is kept, otherwise the first one): ${merged.conflicts.map((c) => `${c.path} (kept #${c.kept ?? "-"}, dropped #${c.dropped})`).join(", ")}`)
+    ? L(`；沒放回的（兩份改了同一個檔案時留負責那個檔案的那份；蜂群的工蜂改到別的模組不放回）：${merged.conflicts.map((c) => (c.why === "module" ? `${c.path}（${c.dropped} 號改到模組 ${c.owner} 的檔案，沒放回）` : `${c.path}（留 ${c.kept ?? "-"} 號，沒採用 ${c.dropped} 號）`)).join("、")}`, `; not put back (when two parts changed the same file, the part that owns it is kept; a swarm worker's changes to another module aren't put back): ${merged.conflicts.map((c) => (c.why === "module" ? `${c.path} (#${c.dropped} changed module ${c.owner}'s file; not put back)` : `${c.path} (kept #${c.kept ?? "-"}, dropped #${c.dropped})`)).join(", ")}`)
     : L("，沒有衝突", ", no conflicts");
   const outsideText = merged.outside.length ? L(`；${merged.outside.length} 個檔案超出那一份說好負責的範圍（審查請特別看一下）`, `; ${merged.outside.length} files were outside the files their part owns (reviewer: please check them)`) : "";
   const text = L(`## 分工結果\n\n${table}\n\n**合併：**${waves > 1 ? `分 ${waves} 批照順序合併，` : ""}放回正本 ${merged.applied.length} 個檔案${conflictText}${outsideText}。\n\n`, `## How the work was split\n\n${table}\n\n**Merge:** ${waves > 1 ? `merged in order over ${waves} waves; ` : ""}put ${merged.applied.length} files back into the main folder${conflictText}${outsideText}.\n\n`) +
@@ -2914,7 +3011,7 @@ async function turn(which, role, makePrompt, round) {
     const r = await runTurn(agent, role, makePrompt(), round);
     if (r.retry) continue;
     if (role === "code" && siteTarget) await runSiteCheck(r.dt);
-    if (role === "code" && guardOn) await runGuards(r.dt);
+    if (role === "code" && testsOn) await runGuards(r.dt);
     return r;
   }
 }

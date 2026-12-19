@@ -4,6 +4,14 @@
 
 What changed in each SoCollab version, newest first. For installing and using it, see the [README](README.en.md).
 
+## v0.28.0
+
+- **Swarm mode (off by default)**: pick "On" under "Swarm mode" on the launcher or add `--swarm`. The planning AI acts as the queen and sends workers by module (2 even with no sub-agents set); each worker's folder holds only its own module's files plus shared files, other modules' files are left out, and changes to another module aren't put back into the main folder.
+- **Each worker is checked as it lands**: once a worker is merged back, its module's tests run right away (the "Test:" line in `.collab/MODULES.md`); when all are done, the full regression suite runs, and an APPROVED from the reviewer doesn't count until it passes. The numbers stay conservative: at most 4 workers at once and 2 per AI, scheduled as a pipeline. The dashboard's split table says "🐝 Swarm", how many files each worker got and whether its module tests passed.
+- **Security mode (off by default)**: pick "On" under "Security mode" on the launcher or add `--secure`. A command on the dangerous list (sudo, git push, publishing a package, ssh, running a download straight away, reading ~/.ssh…) stops the work until you look and press Continue; add your own entries in `.collab/SECURITY.md`. Claude is blocked from running these commands at all, and Codex builds inside a sandbox that can only write to the work folder.
+- **More protection**: key-like strings in a ticket are hidden before it goes to an AI; links an AI makes that point outside the project are removed; new packages in `package.json`, `requirements.txt` and the like are flagged; the reviewer gets a security checklist and what was found in the last build; the dashboard stays on this computer only (`--lan` is ignored).
+- **Honest limits**: commands run by Codex and Gemini can only be caught afterwards (the work stops, but the command has already run); Gemini CLI has no folder sandbox; new packages are only flagged, not judged. All of this is in the README's "Security mode" section. Also, links are never put back when helpers are merged, and the README screenshots now show the new colors.
+
 ## v0.27.0
 
 - **Redesigned colors**: the pages used to pick their own background, button and tag colors, and they didn't go together. The launcher, dashboard, intro page and PDF report now share one palette (`lib/tokens.mjs`): the indigo from the logo as the main color, a few layers of neutral color for backgrounds and cards, and one color each for success, warning, danger and info. Cards are flat with thin borders; the glow and frosted glass are gone.
