@@ -4,6 +4,18 @@
 
 SoCollab 每一版改了什麼，最新的在最上面。怎麼安裝、怎麼用，看 [README](README.md)。
 
+## v0.18.0
+
+- **自訂 AI：填一行指令就能讓別的終端機 AI 上場**：除了 Claude Code、Codex、Gemini CLI，像 OpenCode、Aider、Qwen Code 這類「吃工單、在終端機印結果」的 AI 都能擔任規劃審查或實作。
+  - 登記：`node collab.mjs agent add "OpenCode=opencode run"`，或在啟動頁「怎麼做」卡片按「＋ 自訂 AI」。之後 `--lead`／`--coder` 寫它的名字，或在啟動頁的選單選它。只想用一次就加 `--agent "名字=指令"`。
+  - 工單預設從 stdin 送進去；指令裡寫 `{prompt_file}` 會換成存著工單的暫存檔（用完就刪），寫 `{prompt}` 會直接當參數。指令不經過 shell。
+  - 存在 `~/.claude-codex-collab/agents.json`（只有名字和指令），最多 6 位；`node collab.mjs agent` 列出、`agent remove` 拿掉；健檢會檢查指令找不找得到。
+  - 新的原創像素角色：**綠色小機器人**（有天線的小終端機，螢幕就是臉），儀表板、啟動頁、子代理圖示、提示、時間圖都認得它。
+  - SoCollab 沒辦法限制自訂 AI 的權限；每一棒做完照樣檢查受保護的檔案、大量刪除和金鑰，緊急停止也有效。自訂 AI 沒有帳號切換、模型選單和子代理。
+- **檔案架構節點圖**：儀表板上面多了「🕸 檔案架構」。工作資料夾畫成節點圖：資料夾和檔案是節點、實線連到所在資料夾、虛線箭頭是引用（JS／TS 的 import、require，網頁的 script、link，CSS 的 @import，Python 的 import）。這次新增、修改、刪除的檔案標綠、橘、紅，最新一棒動到的會閃。可以拖節點、拖背景、縮放、收合資料夾、搜尋檔名、只看改過的；點節點看它引用誰、被誰引用，改過的檔案能直接打開差異。下載的報告和展示頁也看得到。
+- 圖示一樣用 Lucide：多了 network（節點圖）、zoom-in、zoom-out、maximize。
+- 新增 `lib/custom-agents.mjs`、`lib/agent-cli.mjs`、`lib/custom-ui.mjs`、`lib/filemap.mjs`、`scripts/test-v18.mjs`（72 項檢查，包含用假的自訂 AI 從頭跑到驗收通過）。
+
 ## v0.17.0
 
 - **在差異上直接留意見給 AI**：點檔名打開「改了哪幾行」的差異視窗後，點任何一行就能寫一句意見（例如「這裡要先檢查是不是空的」），可以在好幾個檔案、好幾行各寫一則。意見會標在那一行下面，寫錯可以刪。按「💬 送給下一棒」，系統把所有意見整理成一則插話：寫清楚哪個檔案、第幾行（刪掉的行標「原本第幾行」）、那一行原本的內容，再接你的意見，下一棒的 AI 就照著改。關掉視窗意見還在，插話區會提醒你還有幾則沒送；按 Ctrl＋Enter 也能加入。展示頁也能試，只是不會真的送給 AI。
