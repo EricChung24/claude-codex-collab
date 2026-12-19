@@ -313,6 +313,7 @@ At most 3 rounds of "build → review" (change it with `--rounds`). To swap role
 - **Live website checks**: give a URL and after each build turn a real browser opens it, takes screenshots and notes errors. It only looks; it never changes anything.
 - **Close-out and new projects**: "✔ Close out" writes a handoff document and saves a formal PDF close-out report (made on your computer, never uploaded). After close-out, "+ New project" takes you back to the launcher with a fresh workspace (`workspace-2`, `workspace-3`…).
 - **Smooth to use**: tabs, panels, changing text, the round ring, expanding sections and the language switch all use smooth transitions, so numbers don't jump. Nothing moves when your system asks for reduced motion or you press "Motion: off".
+- **Dark, light or system**: a redesigned palette with the logo's indigo as the main color, buttons in only three styles (primary, secondary, ghost), one shared set of colors for tags and modules, and text contrast that passes WCAG AA. Switch at the top right; your choice is remembered.
 - **English and Traditional Chinese**: 🌐 switches with one click and remembers your choice (in `~/.claude-codex-collab/settings.json`). English mode is fully English.
 - **Secret protection and a safety net**: work stays inside the workspace, protected files ask you first, and changed files are scanned for strings that look like keys.
 
@@ -597,7 +598,7 @@ Once a workspace folder has had two or more runs, the bottom of the dashboard li
 
 ### Look and motion
 
-The launcher and dashboard use a dark **holographic glass** style: frosted-glass cards, thin glowing edges, corner brackets, faint scanlines and a grid, with the round count as a ring gauge. Each side has an original animated **pixel-art** character (not official logos; drawn in `lib/pixel.mjs`, 24×24 cells each):
+The launcher, dashboard and intro page share one **color palette** (redesigned in v0.27.0): flat cards with thin borders, the indigo from the logo as the main color, and the round count as a ring gauge. It comes in **dark and light**; switch between dark, light or your computer's setting at the top right (on the dashboard it's under "⋯ More"), and your choice is remembered. Buttons come in only three styles: primary (solid indigo), secondary (gray with a thin border) and ghost (text only); the emergency stop is red. Tags, modules and branch lines share one set of 8 colors. All text passes WCAG AA contrast, and the PDF report uses a print version of the same colors. Each side has an original animated **pixel-art** character (not official logos; drawn in `lib/pixel.mjs`, 24×24 cells each); the characters' colors are unchanged:
 
 - **Claude: the orange little octopus.** Its six legs paddle step by step, it blinks, and it paddles faster while working.
 - **Codex: the little cloud.** It breathes, blinks, and has little pixel stars twinkling beside it.
