@@ -273,6 +273,9 @@ At most 3 rounds of "build → review" (change it with `--rounds`). To swap role
 - **Learning mode**: switch on 📚 Learning mode on the launcher or in the PM chat. After each turn the PM explains in plain words what changed and why, and teaches one idea. It uses some extra quota and can be switched off any time.
 - **Browser dashboard**: see live who is working, how far along it is and whether you're needed. Every turn's output, the lines it changed and the split table are there.
 - **Stop, cool down, interject**: the red button stops at once; cool-down makes the AIs put their work down and wait for you; you can add an instruction mid-run.
+- **Comment right on the diff**: open what changed in a file, click any line and write a comment, then send several at once to the next turn; the AI knows which file and line you mean.
+- **Attach files and screenshots to a note**: press 📎, drag files onto the note area or paste a screenshot, and the next AI opens them (saved in `.collab/attachments/`; sub-agents see them too).
+- **Unread markers**: while you're in another window, the tab title counts finished turns and the tab icon gets a red dot; when you come back, turns that finished meanwhile have a small dot.
 - **Automatic switch when quota runs out**: when one AI runs out, switch to another account of the same AI, or let another AI take over.
 - **Pick models, switch accounts**: choose a model for each AI (sub-agents automatically use one tier lower) and keep several accounts to switch between.
 - **Live website checks**: give a URL and after each build turn a real browser opens it, takes screenshots and notes errors. It only looks; it never changes anything.
@@ -501,6 +504,10 @@ Type in the "✎ Note for the next turn" box in the middle of the dashboard, cho
 - Under the box, each note shows its state: "⏳ waiting for the next turn" or "✔ received by turn 6". That turn's card also shows what it received.
 - The rule-reading turn doesn't take notes; they're kept for the turn that does real work.
 - When a note conflicts with the rules, the rules win (the AI explains this in its reply).
+
+**Files and screenshots:** press **📎 Attach** next to the box, drag files onto the note area, or paste a screenshot into the box with Ctrl+V. Files are saved in the workspace's `.collab\attachments\` and a line like "Attached image: path (please open it and look)" is added to the box; after you send it, the next AI opens the file. Up to 8 MB per file; sub-agents can see attachments too.
+
+**Comments on the diff:** click a file name on a card to open its diff, click any line, write a comment and press "Add" (or Ctrl+Enter). You can comment on several lines in several files, then press **💬 Send to the next turn**; it becomes one note with the file, line number, what the line says and your comment.
 
 Without a browser: save the text as `.collab\NOTE.txt` in the workspace; the program picks it up and deletes the file.
 
@@ -747,6 +754,8 @@ socollab\
 ├─ lib\brand.mjs           SoCollab logo and tab icon
 ├─ lib\smooth.mjs          Smooth motion: sliding tab highlight, panels fading in, text cross-fades, round ring easing, expanding sections, language cross-fade
 ├─ lib\landing.mjs         GitHub Pages intro page (the dashboard demo is embedded at the top)
+├─ lib\attach.mjs          Note attachments: saved in .collab\attachments\, names cleaned, size limited
+├─ lib\annotate.mjs        Dashboard diff line comments, note attachments and unread markers
 ├─ lib\icons.mjs           Interface icons (Lucide, ISC license, OK for commercial use); pages swap the emoji on buttons for these icons
 ├─ third_party\lucide\LICENSE  Full license text for the Lucide icons
 ├─ fonts\Huninn-Regular.ttf  jf open Huninn (SIL OFL 1.1); fonts\OFL.txt is its license

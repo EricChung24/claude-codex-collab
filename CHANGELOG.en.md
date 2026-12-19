@@ -4,6 +4,15 @@
 
 What changed in each SoCollab version, newest first. For installing and using it, see the [README](README.en.md).
 
+## v0.17.0
+
+- **Comment on the diff for the AI**: open a file's diff (click a file name), click any line and write a comment, like "check for an empty value here". You can comment on several lines in several files. Each comment shows under its line, and you can delete it. Press "💬 Send to the next turn" and all comments become one note that names the file, the line (deleted lines say "old line N"), what that line says, and your comment, so the next AI fixes exactly that. Comments stay when you close the window, and the note area reminds you how many are still unsent. Ctrl+Enter adds a comment too. You can try it on the demo page; there it doesn't reach any AI.
+- **Attach files and screenshots to a note**: the note area has a new "📎 Attach" button. You can also drag files onto the note area, or paste a screenshot into the box with Ctrl+V. Files are saved in the work folder's `.collab/attachments/`, and a line like "Attached image: path (please open it and look)" is added to your note, so the next AI opens it. Up to 8 MB per file and 60 per folder; file names are cleaned of folders and odd characters, and an existing file is never overwritten. Attachments don't count as "changed files", and they are copied into sub-agents' work copies so sub-agents can see them too.
+- **Unread markers**: while you're in another window, finished turns are counted in the tab title (for example "(3) Running · SoCollab") and the tab icon gets a red dot. When you come back, the cards of turns that finished while you were away have a small dot in the corner, which goes away when you open the card or look at it for a second.
+- New icons still come from Lucide: 📎 paperclip and 💬 message.
+- Adds `lib/attach.mjs` (saving attachments), `lib/annotate.mjs` (the screens for diff comments, attachments and unread markers) and `scripts/test-v17.mjs` (47 checks, including a fake-AI run that attaches a file with a note and confirms the next turn's ticket names it).
+- The ideas this round came from other terminal AI collaboration tools; the code, icons and text are all SoCollab's own.
+
 ## v0.16.1
 
 - **Fixed the broken logo in the launcher's top-left corner**: the launcher's (`node collab.mjs ui`) security policy didn't allow inline images, so the browser blocked the logo and showed only an underlined "SoCollab" and a broken-image icon. The same cause hid the launcher's Lucide icons and its tab icon. Inline images from the page itself are now allowed (`img-src 'self' data:`); everything else is unchanged, and it still accepts only local connections with the access code.
