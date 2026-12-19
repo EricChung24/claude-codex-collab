@@ -57,6 +57,14 @@
     <td><b>沒額度自動換手</b>：Codex 用完額度，換 Claude 接手，角色轉一圈變身，工作不中斷。</td>
   </tr>
   <tr>
+    <td width="50%"><img src="docs/screens/split-zh.jpg" alt="分工表：每一份標上模組、角色、案號，寫測試那份排第 2 批"></td>
+    <td width="50%"><img src="docs/screens/versions-zh.jpg" alt="版本視窗：每一棒存的版本點和改了哪些檔案"></td>
+  </tr>
+  <tr>
+    <td><b>子代理分工</b>：每一份標上模組（A 畫面、B 測試與文件）、角色和案號，有依賴的排第 2 批，上面可以篩選。</td>
+    <td><b>版本點</b>：每一棒有改檔案就存一版，看每一版改了什麼，需要時退回。</td>
+  </tr>
+  <tr>
     <td width="50%"><img src="docs/screens/launcher-zh.jpg" alt="啟動頁：填目標、選誰規劃誰實作、選子代理和模型"></td>
     <td width="50%"><img src="docs/screens/report-zh.jpg" alt="PDF 結案報告：封面、需求追溯表、開發過程圖表"></td>
   </tr>
@@ -127,7 +135,7 @@ cd socollab
 node collab.mjs doctor
 ```
 
-每一項會打 ✔、⚠ 或 ✖，✖ 下面會寫「→ 怎麼修」。全部 ✔ 就可以往下走。健檢不會呼叫 AI，不花額度。
+每一項會打 ✔、⚠ 或 ✖，✖ 下面會寫「→ 怎麼修」。沒有 ✖ 就可以往下走（⚠ 是提醒，例如沒裝 Gemini 或 git，照樣能用）。健檢不會呼叫 AI，不花額度。
 
 **6. 登入 AI 帳號（各做一次就好）**
 
@@ -167,7 +175,7 @@ node collab.mjs ui
 
 > 打開「開始」→ 搜尋 **PowerShell** → 開啟。每一步更詳細的說明在下面的 [第一次安裝（Windows PowerShell）](#windows-詳細安裝)。
 
-1. **裝 Node.js 20 版以上**：`winget install OpenJS.NodeJS.LTS`（或到 https://nodejs.org 下載），裝好後關掉 PowerShell 再重開。
+1. **裝 Node.js 20 版以上和 git**：`winget install OpenJS.NodeJS.LTS`（或到 https://nodejs.org 下載），再打 `winget install Git.Git`（每一棒的版本點要用，之後更新也方便）。裝好後關掉 PowerShell 再重開。
 2. **裝 AI 工具**：
    ```powershell
    npm i -g @anthropic-ai/claude-code
@@ -177,7 +185,7 @@ node collab.mjs ui
    出現「已停用指令碼執行」就把 `npm` 換成 `npm.cmd`。
 3. **登入**：打 `claude`（登入後輸入 `/exit`），再打 `codex login`。
 4. **下載 SoCollab**：在 [GitHub 頁面](https://github.com/EricChung24/socollab) 按 **Code → Download ZIP** 並解壓縮，或用 git 下載（見下面 [用 git 下載和更新](#git-下載和更新)），然後 `cd` 進資料夾。
-5. **健檢**：`node collab.mjs doctor`，全部 ✔ 就好。
+5. **健檢**：`node collab.mjs doctor`，沒有 ✖ 就好（⚠ 是提醒，可以先不管）。
 6. **開始用**：雙擊資料夾裡的 **`start-collab.cmd`**，或打 `node collab.mjs ui`。
 
 <a id="git-下載和更新"></a>
@@ -272,6 +280,7 @@ cd socollab
 - **學習模式**：在啟動頁或 PM 對話框打開 📚 學習模式，每一棒做完 PM 會用白話說明改了什麼、為什麼這樣做，再教一個觀念。會多用一些額度，隨時可以關。
 - **瀏覽器儀表板**：即時看誰在做、做到哪、要不要你處理。每一棒的輸出、改了哪幾行、分工表都看得到。
 - **版本控管**：每一棒有改檔案就自動存一個版本點，按「🕘 版本」看每一版改了什麼，需要時退回到某一版（退回前會先存一版，可以再退回來）。存在專案自己的 `.collab`，不碰你的 git、不推送。
+- **更新後紀錄照樣在**：每個專案的對話、案號、分工紀錄、報告、版本點都在它自己的 `.collab`，`git pull` 更新 SoCollab 不會動到；舊專案用新版打開會先備份再轉成新格式。
 - **停止、冷卻、插話**：紅色按鈕立刻停；冷卻讓 AI 先放下工作等你；跑到一半可以補一句指示。
 - **差異上直接留意見**：打開某個檔案改了哪幾行，點任何一行寫意見，攢好幾則一起送給下一棒，AI 會知道是哪個檔案、第幾行。
 - **插話附檔案和截圖**：按 📎、把檔案拖進插話區，或貼上截圖，下一棒的 AI 會打開來看（存在 `.collab/attachments/`，子代理也看得到）。
@@ -379,7 +388,7 @@ dir
 node collab.mjs doctor
 ```
 
-它會一項一項檢查：Node 版本、`claude` 和 `codex` 有沒有裝、有沒有登入、是不是用方案登入（不是 API key）、儀表板的連接埠能不能用、工作資料夾能不能寫（放在 OneDrive 裡、路徑太長、磁碟快滿都會提醒）。每一項會打 ✔、⚠ 或 ✖，有問題的下面會寫「→ 怎麼修」。全部 ✔ 就可以開始了。健檢不會呼叫 AI，不花額度。
+它會一項一項檢查：Node 版本、`claude` 和 `codex` 有沒有裝、有沒有登入、是不是用方案登入（不是 API key）、儀表板的連接埠能不能用、工作資料夾能不能寫（放在 OneDrive 裡、路徑太長、磁碟快滿都會提醒），還有 git 能不能用（存版本點要用，沒有也能跑）。每一項會打 ✔、⚠ 或 ✖，有問題的下面會寫「→ 怎麼修」。沒有 ✖ 就可以開始了。健檢不會呼叫 AI，不花額度。
 
 健檢也會寫出 `claude`、`codex` 是在哪裡找到的。找不到時會列出找過哪些地方，並給你安裝指令。
 
@@ -419,7 +428,7 @@ node collab.mjs ui
 1. 「範本」下拉選單選一個（開發新專案、小工具、學習筆記、修 bug、補測試、寫 README…），或自己寫目標，也可以放一份 PRD。
 2. 「主代理」選誰規劃審查、誰動手寫；「子代理」用 ＋／− 決定每位主代理要分幾個分身；「最多幾輪」「模型」都是下拉選單。只用到一種 AI 時，另一種 AI 的選項會自動收起來。
 3. 「帳號」區塊選 Claude 和 Codex 各要用哪個帳號（見下面「換帳號」）。
-4. 先按 **健檢**，全部 ✔ 再按 **開始**。頁面會自動跳到這次任務的儀表板。
+4. 先按 **健檢**，沒有 ✖ 再按 **開始**。頁面會自動跳到這次任務的儀表板。
 
 如果那個資料夾有上次沒做完的任務，啟動頁會多一個「接著上次做」的按鈕。常用的目標可以按「存成範本」，存在 `templates.json`，用記事本也能改。
 

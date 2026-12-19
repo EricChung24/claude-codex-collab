@@ -56,6 +56,7 @@ npm run test:english          # 英文模式：整個跑一次，終端機、檔
 - 改了 `.mjs` 檔，先跑 `node --check 檔名` 確定沒有語法錯誤。
 - 改了啟動頁或儀表板：用 `node collab.mjs ui` 實際點一次；動態效果請也在「動態：關」和系統「減少動態效果」下看一次。
 - 改了 PDF 報告：打開 `.collab/reports/` 裡的 PDF，看每一頁的排版、中文字有沒有變成方框。
+- **升版時一定要看一次介紹頁**（`lib/landing.mjs`，網站首頁）：新功能有沒有寫進功能卡和步驟、安裝和操作說明還對不對，README 的「有哪些功能」和截圖也一起看。核對完把 `LANDING_CHECKED` 改成新版號；新的大功能加進 `LANDING_FEATURES`。`npm test` 會擋下沒改的。
 - 改了展示頁會用到的東西：`node scripts/build-pages.mjs` 重新產生 `docs/`，再把 `docs/demo.html` 複製成 `dashboard-preview.html`。
 
 ## 分支和 PR 的流程
@@ -83,6 +84,7 @@ SoCollab 的每一項需求都有固定的案號，AI 和人都靠它對齊：
 - 其他的會在句子裡找到就換，長的先換。
 - 數字、時間這類有規則的（例如「第 3 棒」「2 分 5 秒」）寫在 `lib/i18n.mjs` 的 `PAT`。
 - 看到英文畫面還有中文，就把那句加進對照表。AI 自己寫的內容（計畫、審查意見）不用翻，那是 AI 照語言設定自己寫的。
+- AI 的內容放在 `translate="no"` 裡；裡面有系統自己加的字（例如排好的表頭），在那個元素加 `translate="yes"`，它就會照樣翻。
 
 ## 程式風格
 

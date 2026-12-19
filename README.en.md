@@ -59,6 +59,14 @@ One command gets terminal AIs (**Claude Code**, **OpenAI Codex** and **Google Ge
     <td><b>Automatic hand-off</b>: when Codex runs out of quota, Claude takes over with a quick transform, and the work keeps going.</td>
   </tr>
   <tr>
+    <td width="50%"><img src="docs/screens/split-en.jpg" alt="Split table: each part labelled with its module, role and case IDs; the test part runs in wave 2"></td>
+    <td width="50%"><img src="docs/screens/versions-en.jpg" alt="Versions window: the version point saved after each turn and the files it changed"></td>
+  </tr>
+  <tr>
+    <td><b>Sub-agent split</b>: each part is labelled with its module (A screens, B tests &amp; docs), role and case IDs; parts that depend on others run in wave 2, and you can filter by label.</td>
+    <td><b>Version points</b>: every turn that changes files saves a version; see what each one changed and roll back when needed.</td>
+  </tr>
+  <tr>
     <td width="50%"><img src="docs/screens/launcher-en.jpg" alt="Launcher: enter the goal, pick who plans and who builds, choose sub-agents and models"></td>
     <td width="50%"><img src="docs/screens/report-en.jpg" alt="PDF close-out report: cover, requirements traceability, development charts"></td>
   </tr>
@@ -129,7 +137,7 @@ cd socollab
 node collab.mjs doctor
 ```
 
-Each item gets ✔, ⚠ or ✖, and a ✖ shows "→ how to fix" under it. When everything is ✔, go on. The check doesn't call any AI, so it uses no quota.
+Each item gets ✔, ⚠ or ✖, and a ✖ shows "→ how to fix" under it. With no ✖, go on (a ⚠ is a reminder, such as Gemini or git not installed, and things still work). The check doesn't call any AI, so it uses no quota.
 
 **6. Sign in to the AIs (once each)**
 
@@ -169,7 +177,7 @@ To update to the latest version, see [Download and update with git](#download-an
 
 > Open Start → search for **PowerShell** → open it. Each step is explained in more detail in [First-time install (Windows PowerShell)](#windows-detailed-install) below.
 
-1. **Install Node.js 20 or later**: `winget install OpenJS.NodeJS.LTS` (or download it from https://nodejs.org), then close PowerShell and open it again.
+1. **Install Node.js 20 or later, and git**: `winget install OpenJS.NodeJS.LTS` (or download it from https://nodejs.org), then `winget install Git.Git` (version points after each turn need it, and updating is easier). Then close PowerShell and open it again.
 2. **Install the AI tools**:
    ```powershell
    npm i -g @anthropic-ai/claude-code
@@ -179,7 +187,7 @@ To update to the latest version, see [Download and update with git](#download-an
    If you see "running scripts is disabled on this system", use `npm.cmd` instead of `npm`.
 3. **Sign in**: type `claude` (then `/exit` once signed in), then `codex login`.
 4. **Download SoCollab**: on the [GitHub page](https://github.com/EricChung24/socollab) press **Code → Download ZIP** and unzip it, or download it with git (see [Download and update with git](#download-and-update-with-git) below), then `cd` into the folder.
-5. **Health check**: `node collab.mjs doctor`; you want everything ✔.
+5. **Health check**: `node collab.mjs doctor`; you want no ✖ (a ⚠ is only a reminder).
 6. **Start**: double-click **`start-collab.cmd`** in the folder, or type `node collab.mjs ui`.
 
 <a id="download-and-update-with-git"></a>
@@ -274,6 +282,7 @@ At most 3 rounds of "build → review" (change it with `--rounds`). To swap role
 - **Learning mode**: switch on 📚 Learning mode on the launcher or in the PM chat. After each turn the PM explains in plain words what changed and why, and teaches one idea. It uses some extra quota and can be switched off any time.
 - **Browser dashboard**: see live who is working, how far along it is and whether you're needed. Every turn's output, the lines it changed and the split table are there.
 - **Version control**: every turn that changes files saves a version point; press "🕘 Versions" to see what each version changed and roll back when needed (the current state is saved first, so you can undo it). Stored in the project's own `.collab`; your git is never touched and nothing is pushed.
+- **Records survive updates**: each project's chats, case IDs, split logs, reports and version points live in its own `.collab`, so `git pull` on SoCollab doesn't touch them; an old project opened by a new version is backed up first, then converted.
 - **Stop, cool down, interject**: the red button stops at once; cool-down makes the AIs put their work down and wait for you; you can add an instruction mid-run.
 - **Comment right on the diff**: open what changed in a file, click any line and write a comment, then send several at once to the next turn; the AI knows which file and line you mean.
 - **Attach files and screenshots to a note**: press 📎, drag files onto the note area or paste a screenshot, and the next AI opens them (saved in `.collab/attachments/`; sub-agents see them too).
@@ -381,7 +390,7 @@ This project **needs no `npm install`**. It uses only what Node has built in and
 node collab.mjs doctor
 ```
 
-It checks item by item: Node version, whether `claude` and `codex` are installed and signed in, whether they use a plan sign-in (not an API key), whether the dashboard port is free, and whether the workspace folder is writable (it warns about OneDrive folders, overly long paths and nearly full disks). Each item gets ✔, ⚠ or ✖, and problems have a "→ how to fix" line under them. When everything is ✔ you're ready. The health check never calls an AI and uses no quota.
+It checks item by item: Node version, whether `claude` and `codex` are installed and signed in, whether they use a plan sign-in (not an API key), whether the dashboard port is free, and whether the workspace folder is writable (it warns about OneDrive folders, overly long paths and nearly full disks), and whether git works (for version points; it runs without it too). Each item gets ✔, ⚠ or ✖, and problems have a "→ how to fix" line under them. With no ✖ you're ready. The health check never calls an AI and uses no quota.
 
 It also shows where `claude` and `codex` were found. If they aren't found, it lists the places it looked and gives you the install commands.
 
@@ -421,7 +430,7 @@ Your browser opens the launcher:
 1. Pick one from the "Templates" dropdown (new project, small tool, study notes, bug fix, add tests, write a README…), or write your own goal; you can also add a PRD.
 2. "Main agents" picks who plans and reviews and who writes the code; in "Sub-agents", use ＋／− to decide how many clones each main agent splits into; "Max rounds" and "Model" are dropdowns. If you only use one kind of AI, the other AI's options fold away automatically.
 3. In "Accounts", pick which account Claude and Codex each use (see "Switching accounts" below).
-4. Press **Health check** first, and when everything is ✔ press **Start**. The page jumps to this run's dashboard.
+4. Press **Health check** first, and when there's no ✖ press **Start**. The page jumps to this run's dashboard.
 
 If the folder has an unfinished run from last time, the launcher shows an extra "Continue last run" button. Goals you use often can be saved with "Save as template"; they go into `templates.json`, which you can also edit in Notepad.
 

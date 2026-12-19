@@ -4,6 +4,14 @@
 
 What changed in each SoCollab version, newest first. For installing and using it, see the [README](README.en.md).
 
+## v0.20.1
+
+- The site's home page (intro page) now covers today's features: version points and rollback, the file map, comments on the diff, attaching files and screenshots, custom AIs, plus module case IDs (A01, B01, C01) and sub-agent labels in the feature cards and in "How a round goes". The safety section adds "never touches your own git".
+- New README screenshots: the current dashboard, plus the split table and the versions window. The feature list adds "Records survive updates".
+- Install notes: Windows step 1 now installs git too (`winget install Git.Git`, needed for version points); the health check now says "no ✖ is fine", and a ⚠ is only a reminder.
+- Fixed: in English mode, the split plan table in a planning turn still had Chinese headers.
+- Every version bump now checks the intro page kept up (`scripts/test-landing.mjs` in `npm test`): it fails until someone has re-checked the intro page, and main features must appear on the intro page and in both READMEs.
+
 ## v0.20.0
 
 - **Version control: a version point after every turn**: each time an AI finishes a turn that changed files, the work folder is saved as a version (plus a "Before the AIs started" starting point). The "🕘 Versions" button at the top of the dashboard lists every version, when it was saved and which files it changed; click a file to see the line-by-line diff. Versions live in each project's own `.collab/history.git`; your own git, branches and remotes are never touched, and nothing is pushed online.
