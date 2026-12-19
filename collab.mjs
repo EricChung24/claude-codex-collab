@@ -19,6 +19,7 @@ import { BUILTIN_AI, consoleColor, isCustom, loadAgents, mergeAgents, parseAgent
 import { killAllRunning } from "./lib/proctree.mjs";
 import { extractText } from "./lib/docread.mjs";
 import { binFor } from "./lib/launch.mjs";
+import { KEY_AGENTS, addSecret, getKey, readAuth } from "./lib/keystore.mjs";
 import { looksOutOfQuota, resetHint } from "./lib/quota.mjs";
 import { MOCK_SHOT_JPG, checkSite, describeTarget, loadPlaywright, shotPath, siteSummary } from "./lib/sitecheck.mjs";
 import { MODEL_RE, codexModels, loadModelSettings, looksModelUnavailable, subModelFor } from "./lib/models.mjs";
@@ -120,6 +121,16 @@ const HELP = `
   node collab.mjs account remove codex 個人     刪掉這個帳號和它的登入
   帳號種類寫 claude、codex 或 gemini；default 代表你平常直接打 claude / codex / gemini 時的那個登入。
 
+設定和更新：你的帳號、選項、範本都存在家目錄的 .claude-codex-collab，git pull 或換 ZIP 都不會丟。
+  node collab.mjs where                         看設定存在哪
+  node collab.mjs account import <舊資料夾>     從舊電腦、備份或舊的 SoCollab 資料夾匯入（不覆蓋）
+
+API key 模式（預設不用；打開後按用量計費）：
+  node collab.mjs account key set claude        存 API key（輸入時不顯示，放在系統的保險箱）
+  node collab.mjs account key plan claude       改回方案帳號；account key remove claude 刪掉金鑰
+  --api-key claude,codex     這次用 API key（all = 全部、none = 全部用方案）
+  --budget-tokens <數字>     API key 用量上限，到了就停（預設 1000000；0 = 不設）
+
 範例：
   node collab.mjs ui
   node collab.mjs doctor
@@ -200,6 +211,16 @@ Accounts (each account is its own sign-in; signing in is left to claude / codex 
   node collab.mjs account remove codex home    Delete this account and its sign-in
   The kind is claude, codex or gemini; default is the sign-in you get when you type claude / codex / gemini yourself.
 
+Settings and updates: your accounts, choices and templates live in .claude-codex-collab in your home folder, so git pull or a new ZIP never loses them.
+  node collab.mjs where                         See where settings are kept
+  node collab.mjs account import <old folder>   Import from an old computer, a backup or an old SoCollab folder (never overwrites)
+
+API key mode (off by default; once on, you're billed by usage):
+  node collab.mjs account key set claude        Save an API key (hidden while typing, kept in your system's safe)
+  node collab.mjs account key plan claude       Back to your plan account; account key remove claude deletes the key
+  --api-key claude,codex     Use API keys this run (all = every AI, none = all on plans)
+  --budget-tokens <number>   API-key usage limit; stops when reached (default 1000000; 0 = none)
+
 Examples:
   node collab.mjs ui
   node collab.mjs doctor
@@ -250,6 +271,9 @@ try {
       "no-dashboard": { type: "boolean", default: false },
       "no-versions": { type: "boolean", default: false },
       "no-open": { type: "boolean", default: false },
+      "new-token": { type: "boolean", default: false },
+      "api-key": { type: "string" },
+      "budget-tokens": { type: "string" },
       lan: { type: "boolean", default: false },
       mock: { type: "boolean", default: false },
       help: { type: "boolean", short: "h", default: false },
@@ -306,6 +330,22 @@ if (positionals[0] === "agent") {
   process.exit(await runAgentCli(positionals.slice(1), { lang: uiLang }));
 }
 
+// 設定放哪：node collab.mjs where
+if (positionals[0] === "where") {
+  const { runWhereCli } = await import("./lib/settings-cli.mjs");
+  process.exit(runWhereCli({ color: (code, text) => (process.stdout.isTTY && !process.env.NO_COLOR ? `${code}${text}\x1b[0m` : text) }));
+}
+// API key：node collab.mjs account key [set|use|plan|remove] <AI>；匯入舊設定：node collab.mjs account import <資料夾>
+if (positionals[0] === "account" && ["key", "keys", "import"].includes(String(positionals[1] ?? "").toLowerCase())) {
+  const cli = await import("./lib/settings-cli.mjs");
+  const color = (code, text) => (process.stdout.isTTY && !process.env.NO_COLOR ? `${code}${text}\x1b[0m` : text);
+  if (positionals[1].toLowerCase() === "import") {
+    const { BUILTIN_TEMPLATES } = await import("./lib/launcher.mjs");
+    process.exit(cli.runImportCli(positionals[2], { color, builtinTemplates: BUILTIN_TEMPLATES.map((t) => t.name) }));
+  }
+  process.exit(await cli.runKeyCli(positionals.slice(2), { color }));
+}
+
 if (positionals[0] === "account") {
   const { runAccountCli } = await import("./lib/account-cli.mjs");
   const colorOn = process.stdout.isTTY && !process.env.NO_COLOR;
@@ -347,6 +387,7 @@ if (positionals[0] === "ui" && positionals.length === 1) {
     // --port 有寫就用它（啟動頁預設 7787；被占用會自動換一個）
     port: (process.argv.some((a) => a === "--port" || a.startsWith("--port=")) ? Number.parseInt(v.port, 10) : NaN) || Number.parseInt(process.env.COLLAB_UI_PORT ?? "7787", 10) || 7787,
     noOpen: v["no-open"],
+    newToken: v["new-token"],
     color: (code, text) => (colorOn ? `${code}${text}\x1b[0m` : text),
   }));
 }
@@ -450,6 +491,61 @@ const opts = {
   perm: v.perm ?? (v["allow-shell"] ? "workspace" : "full"),
   timeoutMs: timeoutMin * 60_000,
 };
+// ── 登入方式：預設用你登入的方案帳號；API key 模式要你自己打開（按用量計費） ──
+// 金鑰從系統保險箱拿出來，只放進 AI 子程序的環境變數；日誌、畫面、報告看到的都會換成「…末四碼」
+const authModes = readAuth();
+const keyOn = Object.fromEntries(KEY_AGENTS.map((a) => [a, authModes[a].mode === "key"]));
+if (v["api-key"] !== undefined) {
+  const want = String(v["api-key"]).toLowerCase().split(/[,\s]+/).filter(Boolean);
+  const bad = want.filter((x) => !["all", "none", ...KEY_AGENTS].includes(x));
+  if (bad.length) {
+    console.error(L(`--api-key 只能寫 claude、codex、gemini（用逗號分開）、all 或 none（你給的是 ${bad.join(", ")}）`, `--api-key takes claude, codex, gemini (comma-separated), all or none (got ${bad.join(", ")})`));
+    process.exit(2);
+  }
+  for (const a of KEY_AGENTS) keyOn[a] = want.includes("all") || want.includes(a);
+}
+const budgetRaw = v["budget-tokens"];
+if (budgetRaw !== undefined && !/^\d{1,9}$/.test(String(budgetRaw))) {
+  console.error(L("--budget-tokens 要是數字（例如 500000；0 = 不設上限）", "--budget-tokens must be a number (e.g. 500000; 0 = no limit)"));
+  process.exit(2);
+}
+if (!v.mock) {
+  for (const a of KEY_AGENTS) {
+    if (!keyOn[a]) continue;
+    const k = await getKey(a);
+    if (!k) {
+      console.error(L(`${a} 設成用 API key，但還沒存金鑰。先執行：node collab.mjs account key set ${a}`, `${a} is set to use an API key, but none is saved. Run: node collab.mjs account key set ${a}`));
+      process.exit(2);
+    }
+    addSecret(k);
+    opts[`${a}Key`] = k;
+  }
+}
+const keyAis = KEY_AGENTS.filter((a) => keyOn[a]);
+// 有用 API key 時，沒寫上限就先給 100 萬 token（大約一兩個中型任務），到了就停
+const budgetTokens = budgetRaw !== undefined ? Number(budgetRaw) : keyAis.length ? 1_000_000 : 0;
+const usage = Object.fromEntries(["Claude", "Codex", "Gemini"].map((n) => [n, { in: 0, out: 0, usd: 0, calls: 0, key: keyOn[n.toLowerCase()] }]));
+let budgetHit = false;
+const keyTokens = () => Object.values(usage).reduce((t, u) => t + (u.key ? u.in + u.out : 0), 0);
+opts.meter = (name, u) => {
+  const x = usage[name];
+  if (!x) return;
+  x.in += u.in;
+  x.out += u.out;
+  if (u.usd) x.usd += u.usd;
+  x.calls++;
+  if (budgetTokens && !budgetHit && keyTokens() >= budgetTokens) {
+    budgetHit = true;
+    const msg = L(`用量到上限了（API key 已用 ${keyTokens().toLocaleString()} token，上限 ${budgetTokens.toLocaleString()}），先停下來`, `Usage limit reached (${keyTokens().toLocaleString()} API-key tokens, limit ${budgetTokens.toLocaleString()}), stopping`);
+    console.log("\n" + c("\x1b[33m", `⚠ ${msg}`));
+    try { journal.write({ type: "budget_hit", runId, tokens: keyTokens(), budget: budgetTokens }); } catch {}
+    requestStop(L("用量上限", "usage limit"));
+  }
+};
+if (keyAis.length && !v.mock) {
+  console.log(c("\x1b[33m", L(`💳 ${keyAis.join("、")} 用 API key：上場就按用量計費（不是你的方案額度）。上限 ${budgetTokens ? budgetTokens.toLocaleString() + " token，到了就停" : "沒設"}；要改：--budget-tokens 數字`, `💳 ${keyAis.join(", ")} use an API key: billed by usage whenever they work (not your plan's quota). Limit: ${budgetTokens ? budgetTokens.toLocaleString() + " tokens, then it stops" : "none"}; change with --budget-tokens N`)));
+}
+
 if (!["full", "workspace", "edits"].includes(opts.perm)) {
   console.error(`--perm 只能是 full、workspace 或 edits（你給的是 ${opts.perm}）`);
   process.exit(2);
@@ -910,6 +1006,7 @@ const publicState = () => ({
   learn: { on: learnMode, busy: learnBusy > 0 },
   hasSpec: existsSync(specFile),
   docs: docList(),
+  usage: { by: usage, budget: budgetTokens, keyTokens: keyTokens(), hit: budgetHit },
 });
 
 // 文件：儀表板「文件」視窗可以看（Markdown 排好版或看原文）

@@ -4,6 +4,16 @@
 
 What changed in each SoCollab version, newest first. For installing and using it, see the [README](README.en.md).
 
+## v0.23.0
+
+- **No setting up again after an update**: accounts, sign-in method, the launcher's last choices (lead, rounds, sub-agents, permissions…), the models picked for each folder, saved templates and models you added all live in `.claude-codex-collab` in your home folder, so `git pull`, a new ZIP or a fresh download never loses them. Claude, Codex and Gemini's own sign-ins were never in the SoCollab folder.
+- **Old versions' things move over automatically**: old versions wrote the templates you saved into `templates.json` in the program folder (which can stop `git pull`). The first time the new version opens, it moves the templates and models you added to the settings folder, without overwriting or duplicating anything. The README has steps for "Updating from a version before v0.22.0".
+- **The model menu no longer turns into a text box**: if the model you picked last time isn't in the new version's list, the menu gets an extra "(used last time)" item and keeps it selected. The model list has two layers: the built-in list in the program folder updates with SoCollab, and the ones you add go in `models.json` in the settings folder.
+- **The launcher remembers you**: reopening it puts your last choices back, and the access code in its address stays the same, so old tabs keep working after a restart or update (for a new one: `node collab.mjs ui --new-token`).
+- **New commands**: `node collab.mjs where` lists where each setting is kept; `node collab.mjs account import <folder>` brings settings over from an old computer, a backup or an old SoCollab folder, adding only what's missing.
+- **API key mode (optional)**: plan accounts are still the default; people without a plan can switch one AI to an API key in the launcher or with `account key set <AI>`. The key goes into your computer's own safe (Windows encryption, the Mac Keychain, a Linux keyring or encrypted file), the screen only shows its last 4 characters, and only that AI's program receives it; if a key shows up in logs or on screen, it is replaced by the last 4.
+- **Usage and limits**: with an API key, SoCollab says the run is billed by usage before it starts, stops at a default limit of 1,000,000 tokens (changeable, 0 = none), shows the tokens used at the top of the dashboard, and the health check says whether each AI uses its plan or a key.
+
 ## v0.22.0
 
 - **Branch graph**: a new "🌿 Branches" button at the top. One commit per row, like VS Code, newest first; the colored lines on the left are branches, the dots are commits, forks and merges are joined by lines, and merge commits are hollow dots. The top row counts the files with uncommitted changes.

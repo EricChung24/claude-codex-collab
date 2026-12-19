@@ -234,11 +234,25 @@ cd socollab
 
 3. 重新打開：`node collab.mjs ui`（Windows 也可以雙擊 `start-collab.cmd`）。瀏覽器裡舊的啟動頁或儀表板分頁關掉，用新打開的那一頁。
 
-更新不會動到你的東西：帳號和設定存在 `~/.claude-codex-collab`，工作資料夾（`workspace`、`workspace-2`…）和每個專案的紀錄（`.collab`）也不在 git 的管理範圍裡。詳細看下面的「[更新 SoCollab 後，紀錄還在嗎](#更新-socollab-後紀錄還在嗎)」。想看現在是哪一版，打 `git log -1 --oneline`，或看 [CHANGELOG.md](CHANGELOG.md)。
+更新不會動到你的東西：帳號、登入方式、啟動頁上次的選項、選的模型、你存的範本，都存在家目錄的 `.claude-codex-collab`（Windows 是 `C:\Users\你\.claude-codex-collab`），不在 `socollab` 資料夾裡；工作資料夾（`workspace`、`workspace-2`…）和每個專案的紀錄（`.collab`）也不在 git 的管理範圍裡。打 `node collab.mjs where` 可以看到每一樣存在哪。詳細看下面的「[更新後，帳號和設定還在嗎](#更新後帳號和設定還在嗎)」和「[更新 SoCollab 後，紀錄還在嗎](#更新-socollab-後紀錄還在嗎)」。想看現在是哪一版，打 `git log -1 --oneline`，或看 [CHANGELOG.md](CHANGELOG.md)。
+
+**從 v0.22.0 以前的舊版更新**
+
+舊版會把你存的範本寫進 `socollab` 資料夾裡的 `templates.json`，所以 `git pull` 可能卡住。照這幾步做一次就好，之後的版本不會再這樣：
+
+```powershell
+cd $HOME\socollab
+git stash            # 先把舊版寫進 templates.json、models.json 的東西收起來
+git pull
+git stash pop        # 放回來
+node collab.mjs ui   # 打開一次：會看到「已把舊版存的…搬到 …\.claude-codex-collab」
+```
+
+打開後，上次的選項、選的模型、帳號都會在。之後想把 `socollab` 資料夾整理乾淨，可以再打 `git checkout -- templates.json models.json`（範本已經搬到設定資料夾，不會不見）。換過電腦或用別的資料夾裝過，打 `node collab.mjs account import <舊的資料夾>` 把舊設定匯入，已經有的不會被蓋掉。
 
 **更新時出現錯誤**
 
-- **`Your local changes to the following files would be overwritten by merge`**：你改過 SoCollab 自己的檔案（例如 `templates.json`）。
+- **`Your local changes to the following files would be overwritten by merge`**：你改過 SoCollab 自己的檔案（例如舊版存範本時寫進的 `templates.json`）。最簡單照上面「從 v0.22.0 以前的舊版更新」做；或自己選：
   - 想留著你的修改：依序打 `git stash`、`git pull`、`git stash pop`。如果最後一步說有衝突（conflict），打開它列出的檔案，留下你要的那段，刪掉 `<<<<<<<`、`=======`、`>>>>>>>` 這幾行。
   - 不要你的修改了：打 `git reset --hard origin/main`，再打 `git pull`。這只會丟掉你在 SoCollab 檔案裡的修改，工作資料夾不受影響。
 - **`fatal: not a git repository`**：你當初是下載 ZIP，不能用 `git pull`。二選一：
@@ -281,6 +295,8 @@ cd socollab
 - **瀏覽器儀表板**：即時看誰在做、做到哪、要不要你處理。每一棒的輸出、改了哪幾行、分工表都看得到。
 - **版本控管**：每一棒有改檔案就自動存一個版本點，按「🕘 版本」看每一版改了什麼，需要時退回到某一版（退回前會先存一版，可以再退回來）。存在專案自己的 `.collab`，不碰你的 git、不推送。
 - **分支圖**：按「🌿 分支圖」，像 VS Code 那樣一列一個提交，左邊彩色線是分支和合併，分支名、tag、HEAD 標成小名牌；點一列看改了哪些檔案和逐行差異。可以切換看專案自己的 git 或 SoCollab 版本點。只讀，不切分支、不提交、不推送。
+- **更新後不用重新設定**：帳號、啟動頁的選項、選的模型、存的範本、啟動頁通行碼都放在家目錄的 `.claude-codex-collab`，`git pull` 或換 ZIP 都不會丟；舊版存在程式資料夾的範本和模型第一次打開會自動搬過去。`node collab.mjs where` 看存在哪。
+- **API key 模式（選用）**：沒有方案、只有 API key 時，可以讓某位 AI 改用 key。金鑰放在電腦自己的保險箱，畫面只顯示末四碼，有用量上限，到了就停。
 - **更新後紀錄照樣在**：每個專案的對話、案號、分工紀錄、報告、版本點都在它自己的 `.collab`，`git pull` 更新 SoCollab 不會動到；舊專案用新版打開會先備份再轉成新格式。
 - **停止、冷卻、插話**：紅色按鈕立刻停；冷卻讓 AI 先放下工作等你；跑到一半可以補一句指示。
 - **差異上直接留意見**：打開某個檔案改了哪幾行，點任何一行寫意見，攢好幾則一起送給下一棒，AI 會知道是哪個檔案、第幾行。
@@ -307,7 +323,7 @@ cd socollab
 - **插話和暫停**：跑到一半想補一句（「標題改藍色」），在儀表板打字送出，下一棒就會收到；想先看看再繼續，按「暫停」，目前這一棒做完就停下來等你。
 - **操作收據**：每一棒開工、收工都記在 `.collab\journal.jsonl`（幾點開始、幾點結束、結束碼、改了哪些檔案）。當機、關視窗、按停止都不會不見，下次用 `--resume` 先告訴你停在哪，再從最後完成的那一棒之後接著做，不會重做已經完成的部分。
 
-用的是你自己的方案額度：Claude 用你登入的 Claude 帳號（Pro/Max），Codex 用你登入的 ChatGPT 帳號，**不需要 API key**。程式會把 `ANTHROPIC_API_KEY`、`OPENAI_API_KEY`、`CODEX_API_KEY` 從子程序裡拿掉，避免不小心改成按用量計費。請只用在你自己的工作上。
+用的是你自己的方案額度：Claude 用你登入的 Claude 帳號（Pro/Max），Codex 用你登入的 ChatGPT 帳號，**不需要 API key**。程式會把 `ANTHROPIC_API_KEY`、`OPENAI_API_KEY`、`CODEX_API_KEY` 從子程序裡拿掉，避免不小心改成按用量計費；真的要用 API key，看「[API key 模式](#api-key-模式選用按用量計費)」。請只用在你自己的工作上。
 
 想先看儀表板長怎樣：用瀏覽器打開這個資料夾裡的 `dashboard-preview.html`，那是一次示範任務的紀錄（第 2 輪，Codex 正在實作，有一則插話已送到、一則在排隊，下面有這個資料夾以前跑過的任務）。快照裡的按鈕按了不會有反應。
 
@@ -742,6 +758,47 @@ AI 每做完一棒、有改到檔案，SoCollab 就把工作資料夾存成一�
 - **整個 `socollab` 資料夾刪掉、換成新下載的 ZIP**：預設的工作資料夾（`workspace`、`workspace-2`…）就在 `socollab` 裡面，會一起不見。換之前先把它們搬出來，或乾脆用 `-w` 把工作資料夾放在 `socollab` 外面（例如 `-w $HOME\projects\todo-app`）。
 - **在 `socollab` 裡打 `git clean -fdx`**：這個指令會刪掉所有不歸 git 管的東西，包含工作資料夾。更新只要 `git pull` 就好。
 - **手動刪掉某個專案的 `.collab` 資料夾**：那個專案的紀錄和版本點就沒了。
+
+### 更新後，帳號和設定還在嗎
+
+在。SoCollab 把你的東西放在家目錄的 `.claude-codex-collab`，不放在 `socollab` 程式資料夾裡，所以 `git pull`、換新的 ZIP、整個 `socollab` 資料夾重新下載，都不會讓你重新設定：
+
+| 東西 | 存在哪（`~` 是你的使用者資料夾） |
+| --- | --- |
+| 帳號（每個帳號自己的登入）、現在用哪個 | `~/.claude-codex-collab/accounts/` |
+| 啟動頁上次的選項（主代理、輪數、子代理、權限、登入方式…） | `~/.claude-codex-collab/launcher-prefs.json` |
+| 每個工作資料夾選的模型 | `~/.claude-codex-collab/workspace-prefs.json` |
+| 你自己加的模型 | `~/.claude-codex-collab/models.json`（格式和 SoCollab 資料夾裡的 `models.json` 一樣，只寫你要加的） |
+| 你存的範本 | `~/.claude-codex-collab/templates.json` |
+| 啟動頁的通行碼 | `~/.claude-codex-collab/launcher-token.json`（重開後舊的分頁還能用；要換一組：`node collab.mjs ui --new-token`） |
+| API key | 不在這裡：放在電腦自己的保險箱，這裡只記末四碼（見下面「API key 模式」） |
+
+`node collab.mjs where` 會列出這張表在你電腦上的實際位置，打勾的是已經有的。Claude、Codex、Gemini 平常的登入由它們自己保管（`~/.claude`、`~/.codex`、`~/.gemini`），也不在 `socollab` 資料夾裡。
+
+- 上次選的模型如果新版的清單裡沒有，選單會多一項「（上次用的）」，照樣選好，不會變成要自己打字。
+- 換電腦或從備份搬：`node collab.mjs account import <資料夾>`。資料夾可以是舊的 `.claude-codex-collab`、它的 `accounts`，或舊的 `socollab` 資料夾。只補還沒有的，已經有的帳號和檔案不會被蓋掉。Mac 上從別台電腦搬來的帳號可能要再登入一次（Mac 把登入放在鑰匙圈）。
+- 不要把 `.claude-codex-collab` 放進 git 專案或傳給別人；`.gitignore` 也會擋住它和金鑰檔。
+
+### API key 模式（選用，按用量計費）
+
+預設每位 AI 都用你登入的方案帳號（Claude Pro/Max、ChatGPT、Google AI），SoCollab 會把電腦裡的 `ANTHROPIC_API_KEY`、`OPENAI_API_KEY` 這類金鑰拿掉，免得不小心改成按用量計費。沒有方案、只有 API key 的人，可以自己打開 API key 模式：
+
+- **在啟動頁**：「帳號」區每位 AI 多一個「登入方式」，選「用 API key」，貼上金鑰按「存」。輸入框不會顯示你打的字，存好後畫面只看得到末四碼。
+- **用指令**：
+
+  ```powershell
+  node collab.mjs account key set claude      # 貼上金鑰（不會顯示），存進電腦的保險箱
+  node collab.mjs account key                 # 看每位 AI 用方案還是 key
+  node collab.mjs account key plan claude     # 改回方案帳號（金鑰留著）
+  node collab.mjs account key remove claude   # 刪掉金鑰
+  node collab.mjs --api-key claude --budget-tokens 300000 "目標"   # 只有這一次用 key，上限 30 萬 token
+  ```
+
+金鑰存在哪：Windows 用 Windows 自己的加密（DPAPI，和「認證管理員」同一套保護，只有你的 Windows 帳號解得開），Mac 用鑰匙圈，Linux 有 `secret-tool` 就用系統金鑰圈，沒有就存成本機加密檔（只有你的帳號讀得到）。金鑰只會放進「啟動那位 AI 的程式」的環境變數，不會寫進專案、`.collab`、日誌、報告或 PDF，也不會放進給 AI 的工單；萬一 AI 的輸出印出金鑰，畫面和日誌會換成「[API key …末四碼]」。
+
+用 API key 時：開工前終端機會寫「這輪按用量計費」；預設用量上限 100 萬 token（啟動頁或 `--budget-tokens` 可以改，0 = 不設），到了就停下來。儀表板上方會顯示用了多少 token，滑鼠移上去看每位 AI 的用量（Claude 也會附上它回報的金額）。
+
+要知道的事：Windows 和 Mac 的保險箱是用系統內建的工具做的，在 Linux 上用假的金鑰測過，還沒在真的 Windows、Mac 上測過。
 
 ### 規則檔
 
