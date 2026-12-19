@@ -4,6 +4,22 @@
 
 What changed in each SoCollab version, newest first. For installing and using it, see the [README](README.en.md).
 
+## v0.19.0
+
+- **Case IDs grouped by feature into modules: A01, B01, C01 …**: the planning AI now groups the task list by feature into modules. Each module gets a letter and its own numbering from 01, for example "A Screens & front end" has A01 and A02, "B Back end & API" has B01, and "C Data & storage" has C01. B03 means item 3 of module B.
+  - How modules are decided: the planning AI picks the modules from the features this job needs (a small job with one kind of work uses only A); with a spec, it follows the spec's task list. When a new requirement comes in without a case ID, the system guesses its module from what it says (screens, back end, data, tests, docs, deploy) and gives it that module's next number; if it can't tell, it goes in A.
+  - You can rename or add modules: click the pencil next to a module in the task list, or press "+ Module"; or edit `.collab/MODULES.md` in the work folder (one "letter name" per line), which the next turn uses; or just tell the PM. The AI won't change a name you chose, and existing case IDs never change.
+  - The task list is grouped by module, each with its own colour and progress, and you can show one module only. The PDF report has a new "Module overview", and the traceability table is grouped by module too.
+  - Older projects with only A01, A02 … still work; with a single module, the screens look as before.
+- **Clearer sub-agent split: every part has labels**: module (colour), role (front end, back end, data, tests, docs, deploy, review, each with an icon), the case IDs it owns, and its wave. Click a label above the split table to filter; the file map can show only the files one module touched, and dots at a node's top right show which modules touched it. The PM and the PDF report see these labels too.
+  - Parts with dependencies run in waves: for example "write tests" waits for "build the feature". The planning AI lists in deps which parts to wait for, and the system starts that part only after wave 1 is done and merged back (wave 2), so it builds right on top of the earlier work. Parts without dependencies still run at the same time.
+  - Each part says which files it owns. When two parts change the same file, the part that owns it is kept (before, the first one to finish was kept); files a part changed without owning them are marked "outside its files" for the reviewer. When one part fails, only the parts waiting for it are skipped; the rest carry on.
+  - When the planning AI doesn't split the work, the system hands out the open case IDs module by module, keeping one module's IDs in the same part where it can.
+  - How every build turn was split is written to `.collab/SUBTASKS.md` (module, role, case IDs, who, wave, files put back, result), so whoever picks it up later, person or AI, can look it up.
+- New icons still come from Lucide: server, database, flask-conical, rocket, scan-search, puzzle, funnel, pencil and plus.
+- Adds `lib/modules.mjs` (modules and labels), `lib/labels.mjs` (the dashboard's labels and filters) and `scripts/test-v19.mjs` (68 checks, including a fake-AI run with modules, a second wave, renaming a module in the dashboard and editing MODULES.md).
+- The ideas of waves, merging in order and keeping a split log were inspired by other AI workflow tools; the code and text are SoCollab's own.
+
 ## v0.18.1
 
 - The demo's sample page (index.html) now links style.css, so opening "🕸 File map" shows a dashed reference line. Only the demo's fake AI changed; real AIs aren't affected.

@@ -266,9 +266,9 @@ At most 3 rounds of "build → review" (change it with `--rounds`). To swap role
 ## What it can do
 
 - **AIs take turns until the work passes**: one plans and reviews, one builds, until the review approves. Claude Code, Codex and Gemini CLI can each take either seat.
-- **Sub-agents split the work**: if you set sub-agents, every build turn is split into exactly that many parts that run at the same time, then merged back. On screen, little copies pop out and fly back when they're done.
+- **Sub-agents split the work**: if you set sub-agents, every build turn is split into exactly that many parts, then merged back. Every part has labels (module, role, the case IDs it owns), parts with dependencies run in waves (tests wait for the feature), and when two parts change the same file, the part that owns it is kept. On screen, little copies pop out and fly back when they're done.
 - **PM chat**: ask the PM what's happening at any time, or have it pass a change of direction to the AI that's working. The PM can only look; it can't edit files.
-- **Specs and PRDs**: the PM asks detailed questions and writes a spec, or you feed it a PRD (Markdown, Word, PDF, PowerPoint, web page), and work starts once you confirm. The spec is saved as `SPEC.md` in the workspace and the PRD as `.collab/PRD.md`, and every turn reads them. Every requirement gets a fixed case ID: A01, A02…
+- **Specs and PRDs**: the PM asks detailed questions and writes a spec, or you feed it a PRD (Markdown, Word, PDF, PowerPoint, web page), and work starts once you confirm. The spec is saved as `SPEC.md` in the workspace and the PRD as `.collab/PRD.md`, and every turn reads them. Every requirement gets a fixed case ID, grouped by feature into modules: A01 and A02 belong to module A (say, screens) and B01 to module B (say, back end).
 - **Architecture discussion and diagram**: spec mode adds a round just for the technical architecture: whether to split front end and back end, what to use for each, the database and how to deploy. Every question has a suggested option and a one-sentence reason; if you're not sure, take the suggestion. Your choices go into the "Technical architecture" section of `SPEC.md` and every later turn follows them. An architecture diagram (Mermaid) is drawn automatically into the spec and the PDF close-out report.
 - **Deploy preview**: when a web project reaches a milestone, the results panel has "Open the site" to view it on your computer (only this computer can see it). For a public preview link, you press "⬆ Publish preview link" yourself, and it uploads with the Vercel CLI you're already signed in to. Nothing is published automatically, and the program never touches your keys.
 - **Learning mode**: switch on 📚 Learning mode on the launcher or in the PM chat. After each turn the PM explains in plain words what changed and why, and teaches one idea. It uses some extra quota and can be switched off any time.
@@ -620,9 +620,39 @@ Press **🕸 File map** at the top of the dashboard and the work folder is drawn
 - **Nodes**: every folder and file is a node, laid out left to right one folder level at a time, with a solid line to the folder it's in.
 - **References**: dashed arrows mean "this file references that file". It understands JavaScript/TypeScript `import` and `require`, web pages' `<script src>` and `<link href>`, CSS `@import` and Python `import`.
 - **What changed**: green outlines are files added this task, orange ones were changed, dashed red ones were deleted, and whatever the latest turn touched pulses. Tick "Changed only" to keep just those.
+- **Modules**: dots at a node's top right show which modules touched it; the menu at the top (or clicking a module label in the split table or task list) shows only the files one module touched.
 - **Controls**: drag nodes to move them, drag the background to pan, scroll or use the buttons at the top right to zoom (keys `+`, `-`, `0`), and click a folder's ▸ to fold it. Click a node to list what it references and what references it; for a changed file you can open its diff right there.
 - It skips `node_modules`, `.git` and `.collab`, and never follows shortcuts out of the folder. With many files it draws up to 80 per folder and 600 nodes in all; the rest fold into "N more".
 - Downloaded reports and the demo page show the file map as it was at the end.
+
+### Case IDs and modules
+
+Every requirement has a fixed case ID. **The letter is the module and the number is its order inside the module**: the planning AI groups the task list by feature into modules, for example:
+
+```
+### A Screens & front end
+- [ ] A01 Home page
+- [ ] A02 Sign-in screen
+### B Back end & API
+- [ ] B01 Sign-in API
+### C Data & storage
+- [ ] C01 Members table
+```
+
+- **How modules are decided**: the planning AI picks the modules from the features this job needs; a small job with one kind of work uses only A. With a spec, it follows the spec's task list. When a later requirement comes in without a case ID, the system guesses its module from what it says (screens, back end, data, tests, docs, deploy) and gives it that module's next number; if it can't tell, it goes in A. Existing case IDs never change.
+- **Rename or add modules**: in the dashboard's task list, click the pencil next to a module to rename it or press "+ Module" to add one; or edit `.collab/MODULES.md` in the work folder (one "letter name" per line, for example `C Payments`), which the next turn uses; or tell the PM "rename module B to Members". The AI won't change a name you chose.
+- **Where you see it**: the task list is grouped by module, each with its own colour and progress, and you can show one module only; you can also tell the PM "change B03 to …"; the PDF report has a "Module overview", and the traceability table is grouped by module too.
+- Older projects with only A01, A02 … still work; with a single module, the screens look as before.
+
+### Sub-agent labels and the split
+
+With sub-agents set, every build turn is split into parts, and each part carries clear labels:
+
+- **Module** (coloured, for example `A Screens & front end`), **role** (front end, back end, data, tests, docs, deploy, review, each with a small icon), **the case IDs it owns** (for example `A01 A02`) and **its wave**.
+- **Dependencies and waves**: the planning AI says which part waits for which (for example "write tests" waits for "build the feature"). Parts without dependencies run at the same time; dependent parts start only after wave 1 is done and merged back (wave 2), building right on top of it. If a part they wait for fails, only they are skipped; the rest carry on.
+- **Owned files**: each part says which files it owns. When two parts change the same file, the part that owns it is kept; a file changed by a part that doesn't own it is marked "outside its files", and the reviewer looks at it closely.
+- When the planning AI doesn't split the work, the system hands out the open case IDs module by module, keeping one module's IDs in the same part where it can.
+- **Where you see it**: each turn's split table (click a label above it to filter), the file map (show only the files one module touched), the PM chat (ask "who is doing what now?") and the PDF report. How each turn was split is also written to `.collab/SUBTASKS.md`.
 
 ### Operations log
 
@@ -768,7 +798,9 @@ socollab\
 ├─ lib\mdview.mjs          Markdown rendering (tables, code, checklists, Mermaid flowcharts); text is escaped first
 ├─ lib\pm.mjs              PM: spec questions, chat, milestone explanations, task list
 ├─ lib\pmui.mjs            The dashboard's PM chat, spec, close-out screen and task list
-├─ lib\workers.mjs         Sub-agents: splitting work, copying folders, merging back
+├─ lib\workers.mjs         Sub-agents: splitting work, waves for dependencies, copying folders, merging back by owned files, the split log
+├─ lib\modules.mjs         Case ID modules (A screens, B back end …), guessing modules and roles, sub-agent labels
+├─ lib\labels.mjs          The dashboard's labels (module colours, role icons, case IDs), filters and module renaming
 ├─ lib\secrets.mjs         Built-in secret rules, scanning, masking
 ├─ lib\models.mjs          Model list, choosing "one tier lower" for sub-agents
 ├─ models.json             Claude model names and their tier order (edit freely)
