@@ -4,6 +4,14 @@
 
 What changed in each SoCollab version, newest first. For installing and using it, see the [README](README.en.md).
 
+## v0.26.0
+
+- **Sub-agents stop waiting on each other (pipeline, off by default)**: parts used to run in waves, and wave 2 waited for *all* of wave 1, even when it only needed one part. Pick "Pipeline" under "Sub-agent scheduling" on the launcher or add `--pipeline`: each part waits only for the parts it needs and starts as soon as they're done; each part is merged back as soon as it finishes.
+- **Fewer dependencies in the plan**: with the pipeline on, the planning AI marks a dependency only when a part truly can't start without another part's finished files; a part that only needs to know an interface gets the interface written out, and both sides work at the same time (for example tests are written from the requirements alongside the feature).
+- **One AI isn't overloaded**: with the pipeline, one AI runs at most 3 parts at once (change it with `--max-per-ai`); the rest queue, and the dashboard says "Queued: one AI runs at most 3 parts at once".
+- **See whether splitting is worth it**: the split table shows how long each part waited and why, and a line under it gives the turn's real time, the parts' total work time and the share spent waiting; the terminal prints it too. Measured with the fake AI (`node scripts/bench-workers.mjs`): waves 4.4s with 40% waiting; pipeline 3.6s with 16% waiting; with fewer dependencies in the plan, 0% waiting.
+- Helpers now copy their folders at the same time without freezing the program (they used to copy one after another); this applies to both kinds of scheduling.
+
 ## v0.25.1
 
 - **Fixed "Close out" freezing with no message**: to build the report, the program re-read a turn's whole change record for every changed file and ran git hundreds of times. When thousands of files appeared at once (a virtual environment, for example), the whole program froze for tens of seconds or more, and the dashboard stopped responding with it. The change record is now read once and the git graph in the report takes at most 3 seconds; the same 3000 files went from a 28-second freeze to under 2 seconds.

@@ -35,7 +35,7 @@ import { ARCH_ROUND, CLARIFY_ROUNDS, idRule, chatPrompt, clarifyPrompt, learnPro
 import { fmtDateTime } from "./lib/lang.mjs";
 import { saveAttachment } from "./lib/attach.mjs";
 import { scanTree } from "./lib/filemap.mjs";
-import { MAX_WORKERS, SUBTASK_ASK, copyWorkspace, mergeBack, parseSubtasks, planSlices, releaseAll, subtasksDoc, workerPrompt, workerRoot } from "./lib/workers.mjs";
+import { MAX_WORKERS, SUBTASK_ASK, copyWorkspace, copyWorkspaceAsync, mergeBack, parseSubtasks, planSlices, releaseAll, subtasksDoc, workerPrompt, workerRoot } from "./lib/workers.mjs";
 import { gitAvailable, initVersions, listVersions, resolveVersion, restoreVersion, saveVersion } from "./lib/versions.mjs";
 import { gitApi, gitSnapshot } from "./lib/gitgraph.mjs";
 import { installSkill, installedSkills, listSkills, parseSuggest, removeSkill, searchSkills, skillAsk, skillBodies, skillsInText } from "./lib/skills.mjs";
@@ -97,6 +97,8 @@ const HELP = `
                              你確認後才開工（會自動用規格書模式；沒寫目標就用 PRD 的標題）
   --spec                     規格書模式：PM 先細問、列選項讓你選，你按「照規格書開發」才開工（要開儀表板）
   --guard                    打開「品質守門」：每一棒實作完跑測試（沒過不能驗收）、標出跨模組修改、找重複程式碼、要求 AI 寫精簡（預設關閉）
+  --pipeline                 子代理改用流水線：等的那份做完就馬上開工、每份做完馬上合併，不用一整批等（預設關閉，照原本一批一批）
+  --max-per-ai <n>           流水線時，同一個 AI 同時最多開幾份（預設 3；超過的排隊，儀表板會寫原因）
     --no-tests               品質守門打開時，不自動跑測試；--test-timeout 300 每個測試最多幾秒
   --skills                   打開「AI 自己挑 skill」（預設關閉，流程和原本一樣；啟動頁也有這個開關）
   --learn                    學習模式：每一棒做完，PM 用白話解說改了什麼、為什麼這樣做（會多用一些額度；儀表板也能開關）
@@ -195,6 +197,8 @@ Options:
                              and work starts after you confirm (uses spec mode; without a goal, the PRD title is used)
   --spec                     Spec mode: the PM asks detailed questions with options; work starts when you press "Build from spec" (needs the dashboard)
   --guard                    Turn on "quality guard": run tests after every build (no sign-off until they pass), flag cross-module changes, find duplicate code, ask for lean code (off by default)
+  --pipeline                 Run sub-agents as a pipeline: a part starts as soon as the parts it waits for are done, and each part is merged as soon as it finishes, instead of waiting for a whole wave (off by default)
+  --max-per-ai <n>           With --pipeline, how many parts one AI runs at once (default 3; the rest queue, and the dashboard says why)
     --no-tests               With the guard on, don't run tests automatically; --test-timeout 300 caps each test in seconds
   --skills                   Turn on "AIs pick their own skills" (off by default, so the flow stays as before; also a switch on the launcher)
   --learn                    Learning mode: after each turn the PM explains in plain words what changed and why (uses some extra quota; can also be switched on the dashboard)
@@ -287,6 +291,8 @@ try {
       learn: { type: "boolean", default: false },
       skills: { type: "boolean", default: false },
       guard: { type: "boolean", default: false },
+      pipeline: { type: "boolean", default: false },
+      "max-per-ai": { type: "string", default: "3" },
       port: { type: "string", default: "7788" },
       "no-dashboard": { type: "boolean", default: false },
       "no-versions": { type: "boolean", default: false },
@@ -708,6 +714,9 @@ const versionsOn = v["no-versions"] ? false : initVersions(workspace).ok;
 const skillsOn = Boolean(v.skills);
 // 品質守門（改 B 不壞 A）也是預設關閉：加 --guard（啟動頁打開）才會跑測試、標跨模組、找重複、要求精簡
 const guardOn = Boolean(v.guard);
+// 子代理流水線（預設關閉）：等的那份做完就開工、每份做完就合併；同一個 AI 同時最多 --max-per-ai 份
+const pipeOn = Boolean(v.pipeline);
+const maxPerAi = Math.max(1, Math.min(8, Number(v["max-per-ai"]) || 3));
 let skillList = [];
 function refreshSkills() {
   if (!skillsOn) return (skillList = []);
@@ -2652,7 +2661,7 @@ function poolWho(pool = workerPool()) {
 }
 function poolAsk() {
   const slots = splitSlots();
-  return slots.length >= 2 ? SUBTASK_ASK(slots.length, slotsWho(slots)) : "";
+  return slots.length >= 2 ? SUBTASK_ASK(slots.length, slotsWho(slots), { pipeline: pipeOn }) : "";
 }
 function slotsWho(slots = splitSlots()) {
   const main = slots.find((x) => x.main);
@@ -2679,22 +2688,27 @@ async function runWorkers(agent, prompt, subsIn, dt, say, logFile, round, signal
   dt.workers = subs.map((x, k) => ({
     i: k + 1, title: x.title, detail: String(x.detail || "").slice(0, 400), files: (x.files || []).slice(0, 8), from: x.from || "plan", main: isMain[k] || undefined,
     mod: x.mod || undefined, modName: x.modName || undefined, role: x.role, roleName: x.roleName, ids: x.ids, deps: x.deps.length ? x.deps : undefined, wave: x.wave,
-    status: x.wave > 1 ? "waiting" : "running", agent: who[k], model: modelAt(k), last: "", startedAt: Date.now(),
+    status: x.wave > 1 ? "waiting" : "running", waitWhy: x.wave > 1 ? (pipeOn ? { deps: x.deps } : { wave: x.wave, deps: x.deps }) : undefined, pipe: pipeOn || undefined, agent: who[k], model: modelAt(k), last: "", startedAt: Date.now(),
   }));
   if (waves > 1) dt.workersWaves = waves;
+  dt.workersMode = pipeOn ? "pipeline" : "waves";
   const helpers = who.filter((_, k) => !isMain[k]);
   const whoText = isMain.some(Boolean) ? L(`${agent.name} 本人 + ${poolWho(helpers)}`, `${agent.name} itself + ${poolWho(helpers)}`) : poolWho(helpers);
   const tag = (x) => [x.mod, x.roleName, ...(x.ids || [])].filter(Boolean).join(" ");
   say(L(`🧬 分成 ${subs.length} 份${waves > 1 ? `、${waves} 批` : "同時"}做（${whoText}）：${subs.map((x, k) => `${k + 1}. ${x.title}［${tag(x) ? tag(x) + "｜" : ""}${whoLabel(k)}${modelAt(k) ? " " + modelAt(k) : ""}${x.deps.length ? `｜等 ${x.deps.map((d) => "#" + d).join("、")}` : ""}］`).join("　")}`, `🧬 Split into ${subs.length} parts${waves > 1 ? ` in ${waves} waves` : " working at once"} (${whoText}): ${subs.map((x, k) => `${k + 1}. ${x.title} [${tag(x) ? tag(x) + " | " : ""}${whoLabel(k)}${modelAt(k) ? " " + modelAt(k) : ""}${x.deps.length ? ` | waits for ${x.deps.map((d) => "#" + d).join(", ")}` : ""}]`).join("  ")}`));
   journal.write({ type: "workers_start", runId, n: dt.n, subtasks: subs.map((x) => x.title), agents: who, main: isMain, models: subs.map((_, k) => modelAt(k)), labels: subs.map((x) => ({ mod: x.mod, role: x.role, ids: x.ids, deps: x.deps, wave: x.wave, files: x.files })) });
+  const turnStart = Date.now();
   const runOne = async (sub, k) => {
     const i = k + 1;
     const w = dt.workers[k];
     const dir = path.join(root, String(i));
     w.status = "running";
     w.startedAt = Date.now();
+    w.waitMs = w.startedAt - turnStart;
+    w.waitSecs = Math.round(w.waitMs / 1000);
     try {
-      copyWorkspace(workspace, dir);
+      // 非同步複製：好幾份同時複製，不會一份一份排隊、也不會卡住儀表板
+      await copyWorkspaceAsync(workspace, dir);
     } catch (err) {
       w.status = "failed";
       return { i, ok: false, error: `複製資料夾失敗：${err?.message ?? err}` };
@@ -2714,34 +2728,90 @@ async function runWorkers(agent, prompt, subsIn, dt, say, logFile, round, signal
       r = { ok: false, error: String(err?.message ?? err) };
     }
     w.status = r.ok ? "ok" : r.stopped || signal.aborted ? "stopped" : "failed";
-    w.secs = Math.round((Date.now() - w.startedAt) / 1000);
+    w.workMs = Date.now() - w.startedAt;
+    w.secs = Math.round(w.workMs / 1000);
     return { i, dir, agent: who[k], files: sub.files, ...r };
   };
-  // 一批一批做：每一批從正本複製（前一批的成果已經放回去了），做完照順序合併回正本
+  const skipFor = (k, blocked) => {
+    dt.workers[k].status = "skipped";
+    dt.workers[k].why = blocked;
+    return { i: k + 1, ok: false, skipped: true, agent: who[k], error: L(`跳過：等的第 ${blocked.join("、")} 份沒做成`, `Skipped: part ${blocked.join(", ")} it waits for didn't finish`) };
+  };
   const results = [];
   const merged = { applied: [], conflicts: [], outside: [] };
-  for (let wv = 1; wv <= waves; wv++) {
-    const idx = subs.map((x, k) => (x.wave === wv ? k : -1)).filter((k) => k >= 0);
-    if (!idx.length) continue;
-    const base = snapshot(workspace);
-    if (wv > 1) say(L(`🧬 第 ${wv} 批開始：${idx.map((k) => `${k + 1}. ${subs[k].title}`).join("　")}`, `🧬 Wave ${wv} starts: ${idx.map((k) => `${k + 1}. ${subs[k].title}`).join("  ")}`), "dim");
-    const jobs = idx.map((k) => {
-      const blocked = subs[k].deps.filter((d) => dt.workers[d - 1]?.status !== "ok");
-      if (blocked.length) {
-        // 等的那一份沒做成：這份跳過，其他照做
-        dt.workers[k].status = "skipped";
-        dt.workers[k].why = blocked;
-        return Promise.resolve({ i: k + 1, ok: false, skipped: true, agent: who[k], error: L(`跳過：等的第 ${blocked.join("、")} 份沒做成`, `Skipped: part ${blocked.join(", ")} it waits for didn't finish`) });
+  const addMerged = (m) => { merged.applied.push(...m.applied); merged.conflicts.push(...m.conflicts); merged.outside.push(...m.outside); };
+  if (pipeOn) {
+    // 流水線：每一份只等它自己等的那幾份；做完馬上合併回正本，等它的那份就能開工。
+    // 同一個 AI 同時最多 maxPerAi 份，多的排隊（儀表板寫原因）。
+    const runningOf = {};
+    const wakers = [];
+    const freeSlot = async (k) => {
+      const name = who[k];
+      while ((runningOf[name] || 0) >= maxPerAi) {
+        dt.workers[k].waitWhy = { ...(dt.workers[k].waitWhy || {}), cap: maxPerAi };
+        dt.workers[k].status = "waiting";
+        await new Promise((r) => wakers.push(r));
+        if (signal.aborted) return;
       }
-      return runOne(subs[k], k);
-    });
-    const got = await Promise.all(jobs);
-    results.push(...got);
-    if (signal.aborted) break;
-    const m = mergeBack(workspace, got, base);
-    merged.applied.push(...m.applied);
-    merged.conflicts.push(...m.conflicts);
-    merged.outside.push(...m.outside);
+      runningOf[name] = (runningOf[name] || 0) + 1;
+    };
+    const releaseSlot = (k) => { runningOf[who[k]]--; for (const r of wakers.splice(0)) r(); };
+    let mergeChain = Promise.resolve();
+    const once = new Map();
+    const start = (k) => {
+      if (once.has(k)) return once.get(k);
+      const job = (async () => {
+        const w = dt.workers[k];
+        const deps = subs[k].deps;
+        if (deps.length) { w.status = "waiting"; w.waitWhy = { deps }; }
+        await Promise.all(deps.map((d) => start(d - 1)));
+        if (signal.aborted) return { i: k + 1, ok: false, stopped: true };
+        const blocked = deps.filter((d) => dt.workers[d - 1]?.status !== "ok");
+        if (blocked.length) return skipFor(k, blocked);
+        await freeSlot(k);
+        if (signal.aborted) return { i: k + 1, ok: false, stopped: true };
+        if (deps.length) say(L(`🧬 #${k + 1} 等的 ${deps.map((d) => "#" + d).join("、")} 做完了，馬上開工`, `🧬 #${k + 1}: ${deps.map((d) => "#" + d).join(", ")} done, starting now`), "dim");
+        const base = snapshot(workspace);
+        let r;
+        try { r = await runOne(subs[k], k); } finally { releaseSlot(k); }
+        // 做完就合併（一次合併一份，免得互相蓋掉）
+        mergeChain = mergeChain.then(() => { if (!signal.aborted) addMerged(mergeBack(workspace, [r], base)); });
+        await mergeChain;
+        return r;
+      })();
+      once.set(k, job);
+      return job;
+    };
+    results.push(...(await Promise.all(subs.map((_, k) => start(k)))));
+  } else {
+    // 一批一批做：每一批從正本複製（前一批的成果已經放回去了），做完照順序合併回正本
+    for (let wv = 1; wv <= waves; wv++) {
+      const idx = subs.map((x, k) => (x.wave === wv ? k : -1)).filter((k) => k >= 0);
+      if (!idx.length) continue;
+      const base = snapshot(workspace);
+      if (wv > 1) say(L(`🧬 第 ${wv} 批開始：${idx.map((k) => `${k + 1}. ${subs[k].title}`).join("　")}`, `🧬 Wave ${wv} starts: ${idx.map((k) => `${k + 1}. ${subs[k].title}`).join("  ")}`), "dim");
+      for (const k of idx) if (wv > 1) dt.workers[k].waitWhy = { wave: wv, deps: subs[k].deps };
+      const jobs = idx.map((k) => {
+        const blocked = subs[k].deps.filter((d) => dt.workers[d - 1]?.status !== "ok");
+        if (blocked.length) return Promise.resolve(skipFor(k, blocked));
+        return runOne(subs[k], k);
+      });
+      const got = await Promise.all(jobs);
+      results.push(...got);
+      if (signal.aborted) break;
+      addMerged(mergeBack(workspace, got, base));
+    }
+  }
+  // 子代理划不划算：真的花了多久、加起來做了多久、等了多久
+  {
+    const r1 = (ms) => Math.round(ms / 100) / 10;
+    const wallMs = Math.max(1, Date.now() - turnStart);
+    const ran = dt.workers.filter((w) => w.workMs != null);
+    const workMs = ran.reduce((a, w) => a + w.workMs, 0);
+    const waitMs = ran.reduce((a, w) => a + (w.waitMs || 0), 0);
+    const wall = r1(wallMs), work = r1(workMs), wait = r1(waitMs);
+    dt.workersStats = { mode: pipeOn ? "pipeline" : "waves", wall, work, wait, parallel: Math.round((workMs / wallMs) * 10) / 10, waitPct: workMs + waitMs ? Math.round((waitMs / (workMs + waitMs)) * 100) : 0 };
+    say(L(`🧬 子代理：這一棒實際花 ${wall} 秒，${ran.length} 份加起來做了 ${work} 秒（同時做 ${dt.workersStats.parallel} 倍），等待佔 ${dt.workersStats.waitPct}%${pipeOn ? "（流水線）" : ""}`, `🧬 Sub-agents: this turn took ${wall}s; the ${ran.length} parts worked ${work}s in total (${dt.workersStats.parallel}× at once); waiting was ${dt.workersStats.waitPct}%${pipeOn ? " (pipeline)" : ""}`), "dim");
   }
   results.sort((a, b) => a.i - b.i);
   if (signal.aborted) {
@@ -2755,7 +2825,7 @@ async function runWorkers(agent, prompt, subsIn, dt, say, logFile, round, signal
     const out = merged.outside.filter((o) => o.from === w.i).map((o) => o.path).slice(0, 12);
     if (out.length) w.outside = out;
   }
-  journal.write({ type: "workers_end", runId, n: dt.n, results: results.map((r) => ({ i: r.i, ok: r.ok, skipped: r.skipped || undefined })), applied: merged.applied.map((a) => a.path), conflicts: merged.conflicts, outside: merged.outside });
+  journal.write({ type: "workers_end", runId, n: dt.n, results: results.map((r) => ({ i: r.i, ok: r.ok, skipped: r.skipped || undefined })), stats: dt.workersStats, applied: merged.applied.map((a) => a.path), conflicts: merged.conflicts, outside: merged.outside });
   // 分工紀錄：一棒一段，寫進 .collab/SUBTASKS.md（新的在上面，太長就把舊的剪掉）
   try {
     const f = path.join(collabDir, "SUBTASKS.md");
