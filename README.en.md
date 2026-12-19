@@ -303,7 +303,7 @@ What changed in each version is in [CHANGELOG.en.md](CHANGELOG.en.md).
 
 A few designs that matter:
 
-- **Dashboard**: one page in your browser shows everything. The left and right cards are Claude and Codex; the one that's working lights up, the arrow in the middle points to whose turn it is and shows the round. Below is a timeline of every turn; open one to see that turn's full output and which files it changed (green = added, yellow = modified, red = deleted).
+- **Dashboard**: one page in your browser shows everything. The left and right cards are Claude and Codex; the one that's working lights up, the arrow in the middle points to whose turn it is and shows the round. Below is a timeline of every turn; open one to see that turn's full output and which files it changed (green = added, yellow = modified, red = deleted). Cards show only who it is and what it's doing now; a split turn shows the split table first, with each part's full report folded underneath. On a phone the buttons at the top sit in one row you can swipe sideways.
 - **Emergency stop**: the big red button at the bottom of the dashboard. Press it and both AIs are shut down immediately.
 - **Interjecting and pausing**: want to add something halfway ("make the title blue")? Type it in the dashboard and the next turn will get it. Want to look before continuing? Press "Pause" and it stops after the current turn finishes.
 - **Operation receipts**: every turn's start and finish is recorded in `.collab\journal.jsonl` (start time, end time, exit code, changed files). Crashes, closed windows and stops don't lose it. Next time, `--resume` first tells you where it stopped, then continues after the last completed turn without redoing finished work.
@@ -477,7 +477,7 @@ Good to know:
 
 - A new account starts with fresh settings: what you set up in your usual Claude Code (settings files, memory, MCP servers) doesn't carry over.
 - Deleting an account deletes its sign-in too; you'll need to sign in again to use it.
-- The health check (`doctor`) checks whether the currently selected account is signed in. The dashboard's two cards also show which account this run uses.
+- The health check (`doctor`) checks whether the currently selected account is signed in. When a run uses an account other than the usual one, the dashboard's cards show which one.
 - If the sign-in window hits an error, the message also appears in the launcher's "Accounts" area, with a command you can retry. If `claude` or `codex` isn't installed, the accounts area shows the install command directly.
 - Older Claude Code versions don't have `claude auth login`. In that case the sign-in window opens Claude itself; type `/login` there, then `/exit` once signed in. Updating first is recommended: `claude update`.
 - On a Mac the sign-in window opens a `.command` file in Terminal (kept in `~/.claude-codex-collab/accounts/`). If it won't open, the page shows a command you can paste into Terminal.

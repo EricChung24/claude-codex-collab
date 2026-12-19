@@ -4,6 +4,13 @@
 
 What changed in each SoCollab version, newest first. For installing and using it, see the [README](README.en.md).
 
+## v0.21.0
+
+- **A dashboard that's easier to read**: the status bar, the two AI cards and each turn now show at a glance who is working, how far along it is and whether you're needed. AI cards keep only who it is and what it's doing now; the line repeating the role tag, the usual-account line and "Read the rules" once work has started are tucked away (another account still shows when used).
+- **Split turns show the split table first**: each part's full report sits under "Each part's full report" and opens on click, so the same table no longer shows twice. A turn's header shows the exit code only when something went wrong.
+- **On phones**: the buttons at the top sit in one row you can swipe sideways instead of wrapping into three rows; the split table puts the status on the same line as the name, on the right; tables in AI replies scroll sideways instead of breaking words into single letters; sub-agent mini cards keep only the name and status.
+- Buttons share one size and corner style: "Ticket" in each turn header and "Source" at the top right look the same.
+
 ## v0.20.1
 
 - The site's home page (intro page) now covers today's features: version points and rollback, the file map, comments on the diff, attaching files and screenshots, custom AIs, plus module case IDs (A01, B01, C01) and sub-agent labels in the feature cards and in "How a round goes". The safety section adds "never touches your own git".
