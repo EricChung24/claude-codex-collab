@@ -65,6 +65,10 @@ for (const f of ["dashboard.mjs", "launcher.mjs", "landing.mjs"]) {
 }
 ok(/\.btn\.primary, \.btn\.ok, \.btn\.go, \.btn\.main \{ background: var\(--accent\)/.test(TOKENS_CSS) && /\.tbtn, \.btn\.ib/.test(TOKENS_CSS), "按鈕只有三種：主要（主色實心）、次要、幽靈");
 ok(/prefers-color-scheme: light/.test(TOKENS_CSS) && /data-theme="light"/.test(TOKENS_CSS) && /data-theme="dark"/.test(TOKENS_CSS), "深色、淺色、跟系統都有");
+{
+  const tk = await import("../lib/tokens.mjs");
+  ok(/addEventListener\("storage"/.test(tk.THEME_BOOT_JS), "換主題時，同網站其他分頁和嵌入的展示畫面也跟著換");
+}
 const mods = await import("../lib/modules.mjs");
 ok(mods.MOD_COLORS.every((c) => /^var\(--cat-\d\)$/.test(c)) && mods.MOD_COLORS_PRINT.every((c) => /^#[0-9a-f]{6}$/.test(c)), "模組顏色用同一組 8 色（畫面用變數、PDF 用印刷色）");
 const pixel = readFileSync(path.join(ROOT, "lib", "pixel.mjs"), "utf8");
