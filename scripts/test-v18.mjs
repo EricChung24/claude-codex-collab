@@ -172,6 +172,25 @@ ok(ICON_EMOJI["🕸"] === "network" && ["network", "zoom-in", "zoom-out", "maxim
 const tr = makeTr("en");
 for (const zh of ["檔案架構", "只看改過的", "引用線", "這次新增", "最新一棒動到的", "拖節點、拖背景移動，滾輪縮放，點資料夾的 ▸ 收合", "＋ 自訂 AI", "把別的終端機 AI 加進來，例如 OpenCode、Aider", "工單從 stdin 送進去；指令裡寫 {prompt_file} 會換成存著工單的檔案。它要把結果印在終端機上。SoCollab 沒辦法限制它的權限，但每一棒做完照樣會檢查受保護的檔案。"]) ok(!/[一-龥]/.test(tr(zh)), `英文翻譯：${zh.slice(0, 20)} → ${tr(zh).slice(0, 40)}`);
 
+// ── 更新紀錄：中文版和英文版每一版都要有，而且條數一樣、英文版是英文 ──
+const sections = (f) => {
+  const out = new Map();
+  let cur = null;
+  for (const line of readFileSync(path.join(ROOT, f), "utf8").split("\n")) {
+    const m = /^## (v[\d.]+)\s*$/.exec(line);
+    if (m) { cur = m[1]; out.set(cur, []); } else if (cur && /^\s*- /.test(line)) out.get(cur).push(line);
+  }
+  return out;
+};
+const zhLog = sections("CHANGELOG.md"), enLog = sections("CHANGELOG.en.md");
+const pkgVer = "v" + JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8")).version;
+ok([...zhLog.keys()].join() === [...enLog.keys()].join(), `更新紀錄中英文的版本一樣（${zhLog.size} 版）`);
+ok(zhLog.has(pkgVer) && enLog.has(pkgVer), `目前版本 ${pkgVer} 中英文更新紀錄都有寫`);
+const diffCount = [...zhLog].filter(([v, items]) => (enLog.get(v) || []).length !== items.length).map(([v]) => v);
+ok(!diffCount.length, "每一版中英文的條數一樣" + (diffCount.length ? "（不一樣：" + diffCount.join("、") + "）" : ""));
+const zhInEn = [...enLog].flatMap(([v, items]) => items.filter((l) => /[一-龥]/.test(l.replace(/粉圓體|粉圓|繁中/g, ""))).map(() => v));
+ok(!zhInEn.length, "英文版更新紀錄的內容是英文" + (zhInEn.length ? "（有中文：" + [...new Set(zhInEn)].join("、") + "）" : ""));
+
 rmSync(tmp, { recursive: true, force: true });
 console.log(failed ? `\n✖ ${failed} 項沒通過` : "\n✔ 全部通過");
 process.exit(failed ? 1 : 0);

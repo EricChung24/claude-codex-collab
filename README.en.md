@@ -802,7 +802,8 @@ socollab\
 ├─ scripts\build-pages.mjs Regenerates docs\ (runs a demo run and takes its report and PDF)
 ├─ scripts\test-stop.mjs   Tests that "stop" really closes the whole process tree
 ├─ scripts\contrib-octopus.mjs  Draws the octopus animation at the top of the README (.github\workflows\octopus.yml runs it daily)
-├─ CHANGELOG.md            What changed in each version (Chinese; CHANGELOG.en.md is English)
+├─ CHANGELOG.md            What changed in each version (Chinese)
+├─ CHANGELOG.en.md         What changed in each version (English, updated together with the Chinese one)
 ├─ CONTRIBUTING.md         How to contribute (Chinese; CONTRIBUTING.en.md is English)
 ├─ CODE_OF_CONDUCT.md      Code of conduct
 ├─ LICENSE                 MIT license
