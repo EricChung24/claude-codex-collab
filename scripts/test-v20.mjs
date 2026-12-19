@@ -80,6 +80,15 @@ for (const zhText of ["🕘 版本", "每一棒自動存的版本點：看每一
   ok(!/[一-龥]/.test(out), `英文翻譯：${zhText} → ${out}`);
 }
 
+{
+  const { renderMarkdown } = await import("../lib/mdview.mjs");
+  const { i18nScript } = await import("../lib/i18n.mjs").catch(() => ({}));
+  const html = renderMarkdown('```subtasks\n[{"title":"x","module":"A"}]\n```', { wrap: false });
+  ok(html.includes('<thead translate="yes">') && html.includes('translate="yes">🧬'), "AI 回覆裡排好的分工表頭標成要翻譯（英文模式不會留中文）");
+  const src = readFileSync(path.join(ROOT, "lib", "i18n.mjs"), "utf8");
+  ok(src.includes("function tno(el)") && src.includes('querySelector("[translate=yes]")'), "翻譯程式認得 translate=\"yes\"");
+}
+
 // ── 整個流程（假 AI）：每一棒自動存版本、控制台能看能退回、FORMAT.json ──
 async function runMock(ws, args, onUrl) {
   const port = 19000 + Math.floor(Math.random() * 2000);

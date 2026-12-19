@@ -56,6 +56,7 @@ Also:
 - If you changed a `.mjs` file, run `node --check file.mjs` first to catch syntax errors.
 - If you changed the launcher or dashboard, click through it once with `node collab.mjs ui`; check motion with "Motion: off" and with the system's "reduce motion" setting too.
 - If you changed the PDF report, open the PDF in `.collab/reports/` and check the layout of every page and that Chinese text doesn't turn into boxes.
+- **Every version bump, look at the intro page** (`lib/landing.mjs`, the site's home page): are new features in the feature cards and steps, and are the install and usage notes still right? Check the README feature list and screenshots too. Then set `LANDING_CHECKED` to the new version, and add any big new feature to `LANDING_FEATURES`. `npm test` fails if you forget.
 - If you changed something the demo page uses, regenerate `docs/` with `node scripts/build-pages.mjs`, then copy `docs/demo.html` to `dashboard-preview.html`.
 
 ## Branch and PR flow
@@ -83,6 +84,7 @@ The English interface comes from the phrase table in `lib/i18n-en.mjs`, one line
 - Other lines are replaced wherever they appear inside a string, longest first.
 - Patterns with numbers or times (such as 「第 3 棒」 or 「2 分 5 秒」) live in `PAT` in `lib/i18n.mjs`.
 - If you see Chinese left on an English screen, add that phrase to the table. Content the AIs write themselves (plans, review notes) doesn't need the table; the AIs write it in the chosen language.
+- AI content sits inside `translate="no"`; for words the system adds inside it (such as a table header it builds), put `translate="yes"` on that element and it gets translated as usual.
 
 ## Code style
 
