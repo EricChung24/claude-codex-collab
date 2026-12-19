@@ -9,12 +9,13 @@ const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const SUITES = ["test-server", "test-sfx", "test-smoke", "test-stop", "test-v14", "test-v17", "test-v18", "test-v19", "test-v20", "test-v22", "test-v23", "test-v24", "test-v25", "test-close", "check-timeouts", "test-pagejs", "test-landing"];
 const want = process.argv.slice(2);
 const list = want.length ? SUITES.filter((s) => want.some((w) => s.includes(w))) : SUITES;
+// 測試預設用中文跑（macOS 的系統語言是英文時也一樣）；要測英文的測試自己會加 --lang en
 const failed = [];
 for (const s of list) {
   const t0 = Date.now();
   console.log(`\n━━ ${s} ━━`);
   const code = await new Promise((resolve) => {
-    const child = spawn(process.execPath, [path.join(ROOT, "scripts", s + ".mjs")], { stdio: "inherit", cwd: ROOT });
+    const child = spawn(process.execPath, [path.join(ROOT, "scripts", s + ".mjs")], { stdio: "inherit", cwd: ROOT, env: { ...process.env, COLLAB_LANG: process.env.COLLAB_LANG || "zh" } });
     // 一組測試最多 15 分鐘：卡住就算失敗，不會讓整個檢查無聲掛著
     const timer = setTimeout(() => { console.log(`✖ ${s} 超過 15 分鐘，強制結束`); child.kill(); }, 15 * 60 * 1000);
     child.on("close", (c) => { clearTimeout(timer); resolve(c); });
