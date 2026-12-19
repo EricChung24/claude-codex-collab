@@ -1,6 +1,6 @@
 {
   "name": "socollab",
-  "version": "0.25.1",
+  "version": "0.26.0",
   "description": "SoCollab：讓 Claude Code、OpenAI Codex、Gemini CLI 和你自己登記的終端機 AI 輪流合作完成同一個目標",
   "license": "MIT",
   "type": "module",

@@ -6,7 +6,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const SUITES = ["test-server", "test-sfx", "test-smoke", "test-stop", "test-v14", "test-v17", "test-v18", "test-v19", "test-v20", "test-v22", "test-v23", "test-v24", "test-v25", "test-close", "check-timeouts", "test-pagejs", "test-landing"];
+const SUITES = ["test-server", "test-sfx", "test-smoke", "test-stop", "test-v14", "test-v17", "test-v18", "test-v19", "test-v20", "test-v22", "test-v23", "test-v24", "test-v25", "test-v26", "test-close", "check-timeouts", "test-pagejs", "test-landing"];
 const want = process.argv.slice(2);
 const list = want.length ? SUITES.filter((s) => want.some((w) => s.includes(w))) : SUITES;
 // 測試預設用中文跑（macOS 的系統語言是英文時也一樣）；要測英文的測試自己會加 --lang en
