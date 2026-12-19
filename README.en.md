@@ -999,6 +999,7 @@ Advanced: the environment variables `COLLAB_CLAUDE_BIN` and `COLLAB_CODEX_BIN` (
 ## FAQ
 
 - **Not sure what isn't set up**: run `node collab.mjs doctor` first and follow the notes under each ✖.
+- **The launcher has no templates, models can only be typed in, and accounts keep saying "Loading…"**: from v0.18.0 to v0.23.0 the launcher hit a script error as soon as it opened, so nothing after it loaded. Update to v0.23.1 or later (`git pull`, then `node collab.mjs ui`); your settings are all still there.
 - **A note wasn't received**: notes are only delivered "when the next turn starts". If the run has already ended, the note is refused (the dashboard shows why).
 - **It says "Paused" right from the start**: a `.collab\PAUSE` file is left over from last time; delete it and it starts.
 - **"Looks like Claude Code isn't signed in"**: run `claude`, sign in following the screen, `/exit`, then continue with `--resume`.

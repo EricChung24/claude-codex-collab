@@ -1,6 +1,6 @@
 {
   "name": "socollab",
-  "version": "0.23.0",
+  "version": "0.23.1",
   "description": "SoCollab：讓 Claude Code、OpenAI Codex、Gemini CLI 和你自己登記的終端機 AI 輪流合作完成同一個目標",
   "license": "MIT",
   "type": "module",
@@ -18,7 +18,7 @@
     "test:server": "node scripts/test-server.mjs",
     "test:sfx": "node scripts/test-sfx.mjs",
     "test:ui": "node scripts/test-ui.mjs",
-    "test": "node scripts/test-server.mjs && node scripts/test-sfx.mjs && node scripts/test-smoke.mjs && node scripts/test-stop.mjs && node scripts/test-v14.mjs && node scripts/test-v17.mjs && node scripts/test-v18.mjs && node scripts/test-v19.mjs && node scripts/test-v20.mjs && node scripts/test-v22.mjs && node scripts/test-v23.mjs && node scripts/test-landing.mjs",
+    "test": "node scripts/test-server.mjs && node scripts/test-sfx.mjs && node scripts/test-smoke.mjs && node scripts/test-stop.mjs && node scripts/test-v14.mjs && node scripts/test-v17.mjs && node scripts/test-v18.mjs && node scripts/test-v19.mjs && node scripts/test-v20.mjs && node scripts/test-v22.mjs && node scripts/test-v23.mjs && node scripts/test-pagejs.mjs && node scripts/test-landing.mjs",
     "test:english": "node scripts/test-english.mjs",
     "bench": "node scripts/bench-latency.mjs"
   },

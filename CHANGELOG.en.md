@@ -4,6 +4,12 @@
 
 What changed in each SoCollab version, newest first. For installing and using it, see the [README](README.en.md).
 
+## v0.23.1
+
+- **Fixed the launcher breaking as soon as it opened**: since v0.18.0 (the custom-AI release), the launcher hit a script error on load and the code after it never ran: the template list was empty, the model menus only had "Default" and "Type my own…", accounts kept saying "Loading…", and your last choices couldn't be put back. It all works now, and your settings and templates are still there.
+- The launcher's API key box only appears after you pick "Use an API key", and the sign-in method menu is in English in English mode.
+- New `scripts/test-pagejs.mjs`: without a browser or any packages, it runs the scripts of the launcher, the dashboard demos and the landing pages (in Chinese and English), so a page that breaks on load can't ship again.
+
 ## v0.23.0
 
 - **No setting up again after an update**: accounts, sign-in method, the launcher's last choices (lead, rounds, sub-agents, permissions…), the models picked for each folder, saved templates and models you added all live in `.claude-codex-collab` in your home folder, so `git pull`, a new ZIP or a fresh download never loses them. Claude, Codex and Gemini's own sign-ins were never in the SoCollab folder.
