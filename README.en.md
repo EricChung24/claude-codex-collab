@@ -922,6 +922,7 @@ socollab\
 ├─ lib\quota.mjs           Detecting "out of quota" messages and roughly when it recovers
 ├─ lib\sitecheck.mjs       Website checks in a browser (Playwright, look only)
 ├─ lib\browser-cli.mjs     The node collab.mjs browser command
+├─ lib\cli-help.mjs        Each command's --help (usage and examples) and the "did you mean" check for mistyped commands
 ├─ lib\folders.mjs         Folder picking on the launcher
 ├─ lib\report-pdf.mjs      PDF close-out report content (sections, traceability table, charts, architecture diagram, sign-off)
 ├─ lib\archdiagram.mjs     Draws the architecture diagram from the spec's technical architecture (Mermaid, also drawn in the PDF)
@@ -948,6 +949,7 @@ socollab\
 ├─ docs\demo.html          The same demo, for GitHub Pages (demo-en.html in English; docs\report.pdf is a sample PDF report)
 ├─ scripts\build-pages.mjs Regenerates docs\ (runs a demo run and takes its report and PDF)
 ├─ scripts\test-stop.mjs   Tests that "stop" really closes the whole process tree
+├─ scripts\test-cli.mjs    Tests the terminal commands: each command's --help and examples, --dry-run, --json, errors that show the right invocation
 ├─ scripts\contrib-octopus.mjs  Draws the octopus animation at the top of the README (.github\workflows\octopus.yml runs it daily)
 ├─ CHANGELOG.md            What changed in each version (Chinese)
 ├─ CHANGELOG.en.md         What changed in each version (English, updated together with the Chinese one)

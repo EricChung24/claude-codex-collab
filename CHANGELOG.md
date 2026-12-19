@@ -4,6 +4,15 @@
 
 SoCollab 每一版改了什麼，最新的在最上面。怎麼安裝、怎麼用，看 [README](README.md)。
 
+## v0.23.2
+
+- 啟動頁「＋ 自訂 AI」多了檢查（`scripts/test-v18.mjs`）：開頁就跑的程式不能用到排在後面才宣告的東西；實際從啟動頁加一位自訂 AI，確認列得出來、存進 `agents.json`，按兩次也不會變兩位。
+- **每個子指令都有自己的 `--help`**：`ui`、`doctor`、`account`、`agent`、`history`、`browser`、`models`、`where` 後面加 `--help`，只印說明和例子、什麼都不做（以前 `ui --help` 會直接開啟動頁、`doctor --help` 會跑健檢）。
+- **說明裡寫的旗標真的能用**：`browser install --yes`、`account login codex --device-auth`、`--console` 以前會被當成「參數有誤」擋掉。
+- **先預覽再動手、印成 JSON**：`agent remove`、`account remove`、`history restore` 可以加 `--dry-run`，只說會做什麼、不改任何東西；`agent --json`、`history --json` 把列表印成 JSON，給腳本和 AI 讀。
+- **錯誤訊息附上正確的寫法**：`agent remove`、`history restore`、`browser check` 少寫東西時，結束碼 2 並印出一行可以照抄的指令；`agent remove` 名字打錯會列出登記了哪些。子指令打錯字（例如 `agnet`）不會再被當成目標直接叫 AI 開工，會提醒你要用哪個子指令。
+- 自訂 AI 的指令找不到時，在中文 Windows 上也會說清楚是哪位、哪個指令（以前 cmd 的錯誤訊息是亂碼，只看得到「這一輪失敗」）。新增 `scripts/test-cli.mjs`（29 項）測這些終端機指令。
+
 ## v0.23.1
 
 - **修好啟動頁打開就出錯**：從 v0.18.0（加自訂 AI 那版）起，啟動頁一打開就有一個程式錯誤，後面的程式都沒跑：範本清單是空的、模型選單只剩「預設」和「自己輸入…」、帳號一直顯示「讀取中」、上次的選項也放不回去。現在都正常了，你的設定和範本都還在。

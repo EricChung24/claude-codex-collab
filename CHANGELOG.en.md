@@ -4,6 +4,15 @@
 
 What changed in each SoCollab version, newest first. For installing and using it, see the [README](README.en.md).
 
+## v0.23.2
+
+- More checks for the launcher's "+ Custom AI" (`scripts/test-v18.mjs`): the start-up code may not use anything declared after it; a custom AI added through the launcher is listed and saved to `agents.json`, and adding it twice still leaves one.
+- **Every command has its own `--help`**: `ui`, `doctor`, `account`, `agent`, `history`, `browser`, `models` and `where` followed by `--help` print usage and examples and do nothing else (before, `ui --help` opened the launcher and `doctor --help` ran the health check).
+- **Flags the help mentions now work**: `browser install --yes`, `account login codex --device-auth` and `--console` used to be rejected as invalid options.
+- **Preview first, or print JSON**: `agent remove`, `account remove` and `history restore` take `--dry-run` to say what they would do without changing anything; `agent --json` and `history --json` print the list as JSON for scripts and AIs.
+- **Errors show the right command**: when `agent remove`, `history restore` or `browser check` is missing something, it exits with code 2 and prints a line you can copy; a wrong name in `agent remove` lists the registered ones. A mistyped command (for example `agnet`) is no longer taken as a goal that starts the AIs; it tells you which command you meant.
+- When a custom AI's command can't be found, Chinese-language Windows now also says which AI and which command (before, cmd's message came out garbled and you only saw "failed this turn"). New `scripts/test-cli.mjs` (29 checks) tests these terminal commands.
+
 ## v0.23.1
 
 - **Fixed the launcher breaking as soon as it opened**: since v0.18.0 (the custom-AI release), the launcher hit a script error on load and the code after it never ran: the template list was empty, the model menus only had "Default" and "Type my own…", accounts kept saying "Loading…", and your last choices couldn't be put back. It all works now, and your settings and templates are still there.

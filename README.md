@@ -916,6 +916,7 @@ socollab\
 ├─ lib\quota.mjs           判斷「沒額度」的訊息、大約幾點恢復
 ├─ lib\sitecheck.mjs       用瀏覽器檢查網站（Playwright，只看不動）
 ├─ lib\browser-cli.mjs     node collab.mjs browser 指令
+├─ lib\cli-help.mjs        每個子指令的 --help（說明和例子）、子指令打錯字的提醒
 ├─ lib\folders.mjs         啟動頁選資料夾
 ├─ lib\report-pdf.mjs     PDF 結案報告的內容（章節、需求追溯表、圖表、架構圖、簽核欄）
 ├─ lib\archdiagram.mjs    從規格書的技術架構畫架構圖（Mermaid，PDF 裡也畫得出來）
@@ -942,6 +943,7 @@ socollab\
 ├─ docs\demo.html          同一個展示，給 GitHub Pages 用（demo-en.html 英文；docs\report.pdf 是範例 PDF 報告）
 ├─ scripts\build-pages.mjs 重新產生 docs\（跑一次示範任務，拿它的報告和 PDF）
 ├─ scripts\test-stop.mjs   測試「停止」真的會關掉整串程式
+├─ scripts\test-cli.mjs    測試終端機指令：每個子指令的 --help 和例子、--dry-run、--json、錯誤訊息附正確寫法
 ├─ scripts\contrib-octopus.mjs  畫 README 最上面的小章魚動畫（.github\workflows\octopus.yml 每天跑一次）
 ├─ CHANGELOG.md            每一版改了什麼（中文）
 ├─ CHANGELOG.en.md         每一版改了什麼（英文版，和中文版同步更新）

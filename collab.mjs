@@ -59,6 +59,7 @@ const HELP = `
   node collab.mjs agent add "名字=指令"        登記一位自訂 AI（例如 OpenCode=opencode run），之後 --lead／--coder 寫它的名字
   node collab.mjs agent                       看登記了哪些自訂 AI；agent remove <名字> 拿掉
   node collab.mjs history -w <資料夾>          看這個專案存了哪些版本點；history restore <版本> 退回到那一版
+  node collab.mjs <子指令> --help              每個子指令（ui、doctor、account、agent、history、browser、models、where）自己的說明和例子
 
 選項：
   --workspace, -w <資料夾>   兩位 AI 一起工作的資料夾（預設 .\\workspace，不存在會自動建立）
@@ -149,6 +150,7 @@ Usage:
   node collab.mjs agent add "name=command"    Register a custom AI (e.g. OpenCode=opencode run), then use its name with --lead / --coder
   node collab.mjs agent                       List custom AIs; agent remove <name> removes one
   node collab.mjs history -w <folder>          List this project's version points; history restore <version> rolls back to one
+  node collab.mjs <command> --help             Help and examples for one command (ui, doctor, account, agent, history, browser, models, where)
 
 Options:
   --workspace, -w <folder>   The folder the AIs work in (default .\\workspace; created if missing)
@@ -276,6 +278,12 @@ try {
       "budget-tokens": { type: "string" },
       lan: { type: "boolean", default: false },
       mock: { type: "boolean", default: false },
+      // 子指令用的旗標（說明裡本來就寫了，以前會被當成「參數有誤」擋掉）
+      yes: { type: "boolean", short: "y", default: false }, // browser install --yes
+      "device-auth": { type: "boolean", default: false }, // account login codex --device-auth
+      console: { type: "boolean", default: false }, // account login claude --console
+      "dry-run": { type: "boolean", default: false }, // history restore / account remove / agent remove 只預覽
+      json: { type: "boolean", default: false }, // agent、history 列表印成 JSON
       help: { type: "boolean", short: "h", default: false },
     },
   });
@@ -323,11 +331,20 @@ function pickAccounts() {
   return out;
 }
 
+// 子指令的說明：node collab.mjs <子指令> --help 只印說明和例子，不執行（以前 ui --help 會開啟動頁、doctor --help 會跑健檢）
+const { SUBCOMMANDS, subHelp, closeSubcommand } = await import("./lib/cli-help.mjs");
+if (v.help && SUBCOMMANDS.includes(positionals[0])) {
+  if (positionals[0] === "agent") process.exit(await (await import("./lib/agent-cli.mjs")).runAgentCli(["help"], { lang: uiLang }));
+  if (positionals[0] === "account") process.exit(await (await import("./lib/account-cli.mjs")).runAccountCli(["help"], { accounts: null, bins: {}, color: (_, t) => t }));
+  console.log(subHelp(positionals[0], uiLang));
+  process.exit(0);
+}
+
 // 帳號管理：node collab.mjs account ...
 // 自訂 AI：node collab.mjs agent [add "名字=指令" | remove 名字]
 if (positionals[0] === "agent") {
   const { runAgentCli } = await import("./lib/agent-cli.mjs");
-  process.exit(await runAgentCli(positionals.slice(1), { lang: uiLang }));
+  process.exit(await runAgentCli(positionals.slice(1), { lang: uiLang, json: v.json, dryRun: v["dry-run"] }));
 }
 
 // 設定放哪：node collab.mjs where
@@ -353,13 +370,14 @@ if (positionals[0] === "account") {
     accounts,
     bins: { claude: binFor("claude"), codex: binFor("codex"), gemini: binFor("gemini") },
     color: (code, text) => (colorOn ? `${code}${text}\x1b[0m` : text),
+    flags: { deviceAuth: v["device-auth"], console: v.console, dryRun: v["dry-run"] },
   }));
 }
 
 // 版本點：node collab.mjs history [-w 資料夾]、node collab.mjs history restore <版本> -w 資料夾
 if (positionals[0] === "history") {
   const { runHistoryCli } = await import("./lib/history-cli.mjs");
-  process.exit(runHistoryCli(positionals.slice(1), { workspace: path.resolve(v.workspace), lang: uiLang }));
+  process.exit(runHistoryCli(positionals.slice(1), { workspace: path.resolve(v.workspace), lang: uiLang, json: v.json, dryRun: v["dry-run"] }));
 }
 
 // 健檢：node collab.mjs doctor
@@ -395,7 +413,7 @@ if (positionals[0] === "ui" && positionals.length === 1) {
 // 用瀏覽器檢查網站：node collab.mjs browser install | browser check <網址>
 if (positionals[0] === "browser") {
   const { runBrowserCli } = await import("./lib/browser-cli.mjs");
-  process.exit(await runBrowserCli(positionals.slice(1), { workspace: path.resolve(v.workspace) }));
+  process.exit(await runBrowserCli(positionals.slice(1).concat(v.yes && positionals[1] === "install" ? ["--yes"] : []), { workspace: path.resolve(v.workspace) }));
 }
 
 // 看有哪些模型：node collab.mjs models
@@ -413,6 +431,18 @@ if (positionals[0] === "models" && positionals.length === 1) {
   for (const m of set.gemini.list) console.log(`  ${m.id.padEnd(22)} ${m.label}　→ 子代理預設：${sub({ lead: m.id, sub: "", ...set.gemini }).model}`);
   console.log("\n用法：--claude-model opus --codex-model gpt-6.3-astra --gemini-model gemini-4-argon；子代理：--claude-sub-model、--codex-sub-model、--gemini-sub-model");
   process.exit(0);
+}
+
+// 子指令打錯字（例如 agnet、histroy）會被當成「目標」直接叫 AI 開工；一個字又很像子指令時先停下來問
+if (positionals.length === 1 && !v.help && !v.prd) {
+  const typo = closeSubcommand(positionals[0], SUBCOMMANDS);
+  if (typo) {
+    console.error(L(
+      `「${positionals[0]}」很像子指令 ${typo}，所以沒有開工。\n  要用子指令：node collab.mjs ${typo}（說明：node collab.mjs ${typo} --help）\n  真的要把它當目標：多寫幾個字，例如 node collab.mjs "${positionals[0]} 的說明頁"`,
+      `"${positionals[0]}" looks like the command ${typo}, so nothing was started.\n  To run the command: node collab.mjs ${typo} (help: node collab.mjs ${typo} --help)\n  To use it as a goal: write a few more words, e.g. node collab.mjs "${positionals[0]} help page"`,
+    ));
+    process.exit(2);
+  }
 }
 
 let goal = positionals.join(" ").trim();
