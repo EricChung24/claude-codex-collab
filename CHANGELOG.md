@@ -4,6 +4,11 @@
 
 SoCollab 每一版改了什麼，最新的在最上面。怎麼安裝、怎麼用，看 [README](README.md)。
 
+## v0.18.1
+
+- 展示頁的範例網頁（index.html）現在會引用 style.css，打開「🕸 檔案架構」就看得到虛線的引用線。只改了示範用的假 AI，真正的 AI 不受影響。
+- 更新紀錄一直都有英文版（[CHANGELOG.en.md](CHANGELOG.en.md)），27 版都對得上。現在測試會檢查：每一版中英文都要有、條數一樣、英文版是英文，漏寫就不會過。README 的檔案說明也把英文版列成一行。
+
 ## v0.18.0
 
 - **自訂 AI：填一行指令就能讓別的終端機 AI 上場**：除了 Claude Code、Codex、Gemini CLI，像 OpenCode、Aider、Qwen Code 這類「吃工單、在終端機印結果」的 AI 都能擔任規劃審查或實作。

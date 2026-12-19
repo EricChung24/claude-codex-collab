@@ -4,6 +4,11 @@
 
 What changed in each SoCollab version, newest first. For installing and using it, see the [README](README.en.md).
 
+## v0.18.1
+
+- The demo's sample page (index.html) now links style.css, so opening "🕸 File map" shows a dashed reference line. Only the demo's fake AI changed; real AIs aren't affected.
+- The changelog has always had an English version ([CHANGELOG.en.md](CHANGELOG.en.md)), and all 27 versions match. Tests now check that every version is in both languages with the same number of items and that the English one is in English, so a missing entry fails. The README's file list gives the English changelog its own line too.
+
 ## v0.18.0
 
 - **Custom AIs: one command line brings another terminal AI in**: besides Claude Code, Codex and Gemini CLI, any AI that takes a ticket and prints its result in the terminal, such as OpenCode, Aider or Qwen Code, can plan, review or build.

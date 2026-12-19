@@ -796,7 +796,8 @@ socollab\
 ├─ scripts\build-pages.mjs 重新產生 docs\（跑一次示範任務，拿它的報告和 PDF）
 ├─ scripts\test-stop.mjs   測試「停止」真的會關掉整串程式
 ├─ scripts\contrib-octopus.mjs  畫 README 最上面的小章魚動畫（.github\workflows\octopus.yml 每天跑一次）
-├─ CHANGELOG.md            每一版改了什麼（CHANGELOG.en.md 是英文版）
+├─ CHANGELOG.md            每一版改了什麼（中文）
+├─ CHANGELOG.en.md         每一版改了什麼（英文版，和中文版同步更新）
 ├─ CONTRIBUTING.md         怎麼一起開發
 ├─ CODE_OF_CONDUCT.md      社群守則
 ├─ LICENSE                 MIT 授權
