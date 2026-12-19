@@ -1059,6 +1059,7 @@ codex exec --json --skip-git-repo-check --ephemeral --sandbox read-only|workspac
 - **用了別的帳號，卻說還沒登入**：每個帳號要各自登入一次：`node collab.mjs account login claude 帳號名字`。
 - **「找不到 claude / codex 指令」**：回到第 2 步安裝，裝完把 PowerShell（Mac 是終端機）整個關掉再開。確定裝了還是找不到，就用 `COLLAB_CLAUDE_BIN` 指定完整路徑（見「Mac 怎麼裝」）。
 - **Mac 上按「登入」出錯**：看啟動頁「帳號」區顯示的錯誤訊息；或自己在終端機執行頁面上那一行 `node … account login …`，看完整訊息。
+- **按「結案」卡住、沒有任何提示**：v0.25.1 以前，資料夾裡一次多出很多檔案（例如虛擬環境）時，做報告會讓整個程式卡住。`git pull` 更新到 v0.25.1 以後就好；結案面板會顯示每一步，終端機也會印 `[結案 1/4]`…。還是停在同一步超過 45 秒的話，把面板和終端機最後幾行截圖回報。
 - **下載 PDF 報告失敗**：程式結束後儀表板就不能再產生 PDF，請到工作資料夾的 `.collab\reports\` 拿（任務結束時自動存好）。PDF 要用中文字型：工具資料夾裡的 `fonts\Huninn-Regular.ttf` 不見了的話，會改用電腦裡的中文字型；都找不到時，可以設定環境變數 `COLLAB_PDF_FONT` 指到一個 `.ttf` 或 `.ttc` 字型檔。
 - **儀表板打不開**：確認網址有帶 `?t=...` 通行碼；程式結束後儀表板也會跟著關掉。
 - **Codex 說沙盒（sandbox）有問題**：Codex 的 Windows 沙盒需要較新的 Windows 11。可以先加 `--swap` 讓 Codex 只做唯讀的規劃/審查，或改在 WSL 裡跑。

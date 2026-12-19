@@ -4,6 +4,14 @@
 
 What changed in each SoCollab version, newest first. For installing and using it, see the [README](README.en.md).
 
+## v0.25.1
+
+- **Fixed "Close out" freezing with no message**: to build the report, the program re-read a turn's whole change record for every changed file and ran git hundreds of times. When thousands of files appeared at once (a virtual environment, for example), the whole program froze for tens of seconds or more, and the dashboard stopped responding with it. The change record is now read once and the git graph in the report takes at most 3 seconds; the same 3000 files went from a 28-second freeze to under 2 seconds.
+- **Progress the moment you press it**: the close-out panel turns into a step list (send, handoff document, clean up worker copies, HTML report, PDF, done), and the terminal prints each step and how long it took. If one step takes over 45 seconds, the panel says which step and what you can do. Failures show the reason, and so does a dropped connection.
+- **The PDF downloads by itself**: when close-out finishes, the PDF downloads, the panel shows where it was saved, and "Open the PDF in the browser" is there too. The dashboard stays up a little longer so you can get the PDF (60 seconds at most).
+- **No silent waits**: every request from the pages gives up after 45 seconds, and the keychain and git got time limits too; the new check `scripts/check-timeouts.mjs` finds waits without a time limit. When many files appear at once, the terminal lists only the first 12.
+- **Every release is tested on Windows, macOS and Linux**: GitHub runs the full flow with the fake AI (including close-out and the PDF), then opens a real browser and presses every button once; if anything fails, it isn't merged. The release checklist is in CONTRIBUTING.
+
 ## v0.25.0
 
 - **Quality guard (fixing B doesn't break A), off by default**: it only runs if you pick "On" for "Quality guard" on the launcher or add `--guard`; when off, the flow is the same as v0.24.1.
