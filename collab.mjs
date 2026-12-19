@@ -38,6 +38,7 @@ import { scanTree } from "./lib/filemap.mjs";
 import { MAX_WORKERS, SUBTASK_ASK, copyWorkspace, mergeBack, parseSubtasks, planSlices, releaseAll, subtasksDoc, workerPrompt, workerRoot } from "./lib/workers.mjs";
 import { gitAvailable, initVersions, listVersions, resolveVersion, restoreVersion, saveVersion } from "./lib/versions.mjs";
 import { gitApi, gitSnapshot } from "./lib/gitgraph.mjs";
+import { installSkill, installedSkills, listSkills, parseSuggest, removeSkill, searchSkills, skillAsk, skillBodies, skillsInText } from "./lib/skills.mjs";
 import { ensureModules, modulesFileText, modulesRule, nextLetter, parseModules, parseModulesFile, subLabels } from "./lib/modules.mjs";
 import { BUILTIN_SECRET_FILES, SECRET_FILE_EXCEPTIONS, SECRET_RULES_EN, SECRET_RULES_ZH, redact, scanChangedFiles, secretRules } from "./lib/secrets.mjs";
 
@@ -120,6 +121,11 @@ const HELP = `
   node collab.mjs account logout codex 個人     登出
   node collab.mjs account remove codex 個人     刪掉這個帳號和它的登入
   帳號種類寫 claude、codex 或 gemini；default 代表你平常直接打 claude / codex / gemini 時的那個登入。
+
+Skill（做法說明書；規劃時每項任務配一份，交給負責的 AI）：
+  node collab.mjs skill -w <資料夾>              看有哪些 skill
+  node collab.mjs skill search pdf              在可信來源找（只找不裝）
+  node collab.mjs skill install pdf -w <資料夾>  先給你看來源和掃描結果，你打 y 才裝；skill remove <名字> 移除
 
 設定和更新：你的帳號、選項、範本都存在家目錄的 .claude-codex-collab，git pull 或換 ZIP 都不會丟。
   node collab.mjs where                         看設定存在哪
@@ -210,6 +216,11 @@ Accounts (each account is its own sign-in; signing in is left to claude / codex 
   node collab.mjs account logout codex home    Sign out
   node collab.mjs account remove codex home    Delete this account and its sign-in
   The kind is claude, codex or gemini; default is the sign-in you get when you type claude / codex / gemini yourself.
+
+Skills (how-to guides; the planner gives each task one and passes it to the AI doing it):
+  node collab.mjs skill -w <folder>              List skills
+  node collab.mjs skill search pdf              Look in trusted sources (search only)
+  node collab.mjs skill install pdf -w <folder>  Shows the source and scan first, installs only if you type y; skill remove <name> removes it
 
 Settings and updates: your accounts, choices and templates live in .claude-codex-collab in your home folder, so git pull or a new ZIP never loses them.
   node collab.mjs where                         See where settings are kept
@@ -330,6 +341,11 @@ if (positionals[0] === "agent") {
   process.exit(await runAgentCli(positionals.slice(1), { lang: uiLang }));
 }
 
+// Skill：node collab.mjs skill [list | search <關鍵字> | install <名字> | remove <名字>] -w <資料夾>
+if (positionals[0] === "skill" || positionals[0] === "skills") {
+  const { runSkillCli } = await import("./lib/skill-cli.mjs");
+  process.exit(await runSkillCli(positionals.slice(1), { workspace: path.resolve(v.workspace), color: (code, text) => (process.stdout.isTTY && !process.env.NO_COLOR ? `${code}${text}\x1b[0m` : text) }));
+}
 // 設定放哪：node collab.mjs where
 if (positionals[0] === "where") {
   const { runWhereCli } = await import("./lib/settings-cli.mjs");
@@ -673,6 +689,78 @@ const formatFile = path.join(collabDir, "FORMAT.json");
 
 // ── 版本點：每一棒做完自動存一版（.collab/history.git，只在這台電腦，不碰你自己的 .git） ──
 const versionsOn = v["no-versions"] ? false : initVersions(workspace).ok;
+// ── Skill：手邊有的做法說明書、這一輪用到的、建議安裝的（裝之前一定先問你） ──
+let skillList = [];
+function refreshSkills() {
+  try {
+    skillList = listSkills({ ws: workspace });
+  } catch {
+    skillList = [];
+  }
+  return skillList;
+}
+/** 這一輪要用的 skill：還沒做完的任務上標的，加上規劃/審查文字裡標的 */
+function skillsForTurn(text) {
+  refreshSkills();
+  const names = [...tasks.filter((t) => !t.done).flatMap((t) => skillsInText(t.text)), ...skillsInText(text)];
+  return [...new Set(names)];
+}
+const skillOffers = []; // { id, name, description, source, sourceName, commit, path, scan, keyword, why, dir, status }
+const skillErrors = [];
+refreshSkills();
+function offerSkills(text) {
+  const asks = parseSuggest(text).filter((a) => !skillOffers.some((o) => o.keyword === a.keyword));
+  // 測試和展示版：COLLAB_TEST_SKILL_SOURCE 指到一個本機資料夾，當成可信來源（不連網）
+  const DEMO_SRC = "https://github.com/example/demo-skills";
+  const local = process.env.COLLAB_TEST_SKILL_SOURCE ? { [DEMO_SRC]: path.resolve(process.env.COLLAB_TEST_SKILL_SOURCE) } : null;
+  if (!asks.length || (v.mock && !local)) return;
+  // 在背景找，不擋住 AI 的工作；找到的放到儀表板等你決定
+  setTimeout(() => {
+    for (const a of asks) {
+      try {
+        const r = searchSkills(a.keyword, local ? { local, sources: [{ name: L("示範來源（假的）", "Demo source (not real)"), url: DEMO_SRC }] } : {});
+        for (const e of r.errors) if (!skillErrors.some((x) => x.source === e.source)) skillErrors.push(e);
+        for (const c of r.candidates) {
+          if (skillOffers.some((o) => o.id === c.id) || skillList.some((s) => s.name.toLowerCase() === c.name.toLowerCase())) continue;
+          skillOffers.push({ ...c, keyword: a.keyword, why: a.why, status: "offered" });
+          journal.write({ type: "skill_offer", runId, name: c.name, source: c.source, level: c.scan.level, flags: c.scan.flags });
+        }
+      } catch {}
+    }
+  }, 10);
+}
+/** 儀表板：安裝、略過、移除（安裝只在你按了之後才做） */
+function skillInput(body) {
+  const act = String(body?.action ?? "");
+  if (act === "remove") {
+    const r = removeSkill(String(body.name ?? ""), workspace);
+    if (r.ok) journal.write({ type: "skill_removed", runId, name: body.name });
+    refreshSkills();
+    return r.ok ? { ok: true } : { ok: false, error: L("只能移除 SoCollab 幫你裝的 skill", "Only skills SoCollab installed for you can be removed here") };
+  }
+  const o = skillOffers.find((x) => x.id === String(body?.id ?? ""));
+  if (!o || o.status !== "offered") return { ok: false, error: L("找不到這個建議（可能已經處理過）", "That suggestion isn't there (maybe already handled)") };
+  if (act === "skip") {
+    o.status = "skipped";
+    return { ok: true };
+  }
+  if (act !== "install") return { ok: false, error: L("不認得的動作", "Unknown action") };
+  if (o.scan.level === "risk" && body.risky !== true) return { ok: false, error: L("這個 skill 有風險標記，要再確認一次才會裝", "This skill has risk flags; confirm once more to install it") };
+  const r = installSkill(o, workspace);
+  if (!r.ok) return { ok: false, error: r.error === "exists" ? L("專案裡已經有同名的 skill", "The project already has a skill with that name") : L("裝不起來", "Couldn't install it") };
+  o.status = "installed";
+  journal.write({ type: "skill_installed", runId, name: o.name, source: o.source, commit: o.commit, flags: o.scan.flags });
+  refreshSkills();
+  return { ok: true };
+}
+const skillState = () => ({
+  list: skillList.map(({ name, description, scope }) => ({ name, description, scope })),
+  used: [...new Set(tasks.flatMap((t) => skillsInText(t.text)))],
+  offers: skillOffers.map(({ id, name, description, sourceName, source, path: p, commit, scan, keyword, why, status, license }) => ({ id, name, description, sourceName, source, path: p, commit, scan, keyword, why, status, license })),
+  installed: installedSkills(workspace).map(({ name, source, at }) => ({ name, source, at })),
+  errors: skillErrors.slice(0, 3),
+});
+
 const versions = []; // { sha, short, at, kind, n, label, files, count }
 try {
   for (const line of readFileSync(journal.file, "utf8").split("\n")) {
@@ -1007,6 +1095,7 @@ const publicState = () => ({
   hasSpec: existsSync(specFile),
   docs: docList(),
   usage: { by: usage, budget: budgetTokens, keyTokens: keyTokens(), hit: budgetHit },
+  skills: skillState(),
 });
 
 // 文件：儀表板「文件」視窗可以看（Markdown 排好版或看原文）
@@ -1184,7 +1273,7 @@ const stopWatcher = setInterval(pollControlFiles, 700);
 let dash = null;
 if (!v["no-dashboard"]) {
   const port = Number.parseInt(v.port, 10) || 7788;
-  const handlers = { getState: publicState, onStop: requestStop, onPause: setPause, onNote: (text, to) => addNote(text, to), onAttach: attachFile, getTree: () => scanTree(workspace), onModule: moduleInput, onRestore: restoreInput, getGit: (q) => gitApi(workspace, q), getDiff, getPrompt, getReport: reportHtml, getReportPdf: reportPdf, onApproval: decideApproval, onSwitch: decideSwitch, onSwitchBack: requestSwitchBack, getShot, onPm: askPm, onSpec: specInput, onMilestone: milestoneInput, getDoc, onLearn: setLearn, onLang: (l) => { const n = normLang(l); if (!n) return { ok: false, error: L("lang 要是 zh 或 en", "lang must be zh or en") }; uiLang = n; process.env.SOCOLLAB_LANG = n; switchRulesLang(); return saveLang(n); } };
+  const handlers = { getState: publicState, onStop: requestStop, onPause: setPause, onNote: (text, to) => addNote(text, to), onAttach: attachFile, getTree: () => scanTree(workspace), onModule: moduleInput, onRestore: restoreInput, getGit: (q) => gitApi(workspace, q), onSkill: skillInput, getDiff, getPrompt, getReport: reportHtml, getReportPdf: reportPdf, onApproval: decideApproval, onSwitch: decideSwitch, onSwitchBack: requestSwitchBack, getShot, onPm: askPm, onSpec: specInput, onMilestone: milestoneInput, getDoc, onLearn: setLearn, onLang: (l) => { const n = normLang(l); if (!n) return { ok: false, error: L("lang 要是 zh 或 en", "lang must be zh or en") }; uiLang = n; process.env.SOCOLLAB_LANG = n; switchRulesLang(); return saveLang(n); } };
   dash = await startDashboard({ port, lan: v.lan, ...handlers });
   if (dash.error) dash = await startDashboard({ port: 0, lan: v.lan, ...handlers });
   if (dash.error) {
@@ -1308,7 +1397,7 @@ This round, please:
 1. Look at what's in the folder now.
 2. Write an implementation plan: steps, files to create or change, and acceptance criteria (what counts as done).${existsSync(specFile) ? " The plan must follow the spec (SPEC.md)." : ""}
 3. Don't change any files yourself this round.
-4. Include a task list, one item per line in the form "- [ ] A01 task" (one case ID per item), each small enough to finish in one round (if a list already exists, keep its modules and case IDs and number new items after them). ${modulesRule(modules, true)}${poolAsk()}
+4. Include a task list, one item per line in the form "- [ ] A01 task" (one case ID per item), each small enough to finish in one round (if a list already exists, keep its modules and case IDs and number new items after them). ${modulesRule(modules, true)}${poolAsk()}${skillAsk(refreshSkills(), true)}
 End with a section starting "Instructions for ${coder.name}:" that says clearly what they should do.`;
   }
   const prior = doneWork.length ? "\n（這是接續之前中斷的任務，請先看交接簿和資料夾現況，在現有成果上規劃。）" : "";
@@ -1318,7 +1407,7 @@ End with a section starting "Instructions for ${coder.name}:" that says clearly 
 1. 先看看資料夾裡現在有什麼。
 2. 寫出實作計畫：步驟、要建立或修改的檔案、驗收標準（怎樣算做完）。${existsSync(specFile) ? "計畫要照規格書（SPEC.md）。" : ""}
 3. 這一輪不要自己改任何檔案。
-4. 附上任務清單，每項一行、用「- [ ] A01 任務」的格式（每項一個案號），每項小到一輪做得完（已經有清單就沿用原本的模組和案號，新的往後編）。${modulesRule(modules, false)}${poolAsk()}
+4. 附上任務清單，每項一行、用「- [ ] A01 任務」的格式（每項一個案號），每項小到一輪做得完（已經有清單就沿用原本的模組和案號，新的往後編）。${modulesRule(modules, false)}${poolAsk()}${skillAsk(refreshSkills(), false)}
 最後用一段「給 ${coder.name} 的指示：」開頭的文字，清楚交代對方要做什麼。`;
 }
 
@@ -1332,7 +1421,7 @@ ${clip(lastFromLead)}
 
 Follow the instructions above and do the work in the working folder (create or change files). Don't do anything beyond the goal.
 If something half-done is already in the folder, look at it first and carry on from there instead of starting over.
-${tasks.some((t) => !t.done) ? `This round, work first on the unfinished items on the task list:\n${tasks.filter((t) => !t.done).slice(0, 8).map((t) => `- ${t.id ? t.id + " " : ""}${t.text}`).join("\n")}\n` : ""}When done, report briefly, item by item with case IDs (for example "A01 done: …", "A02 still missing: …"): which files you changed, how you checked it works, and what isn't done yet.`;
+${tasks.some((t) => !t.done) ? `This round, work first on the unfinished items on the task list:\n${tasks.filter((t) => !t.done).slice(0, 8).map((t) => `- ${t.id ? t.id + " " : ""}${t.text}`).join("\n")}\n` : ""}When done, report briefly, item by item with case IDs (for example "A01 done: …", "A02 still missing: …"): which files you changed, how you checked it works, and what isn't done yet.${skillBodies(skillsForTurn(lastFromLead), skillList, true)}`;
   return `${common(coder, lead, "實作者")}
 
 這是第 ${round} 次實作。${lead.name} 最新的${round === 1 ? "計畫" : "審查意見"}如下：
@@ -1342,7 +1431,7 @@ ${clip(lastFromLead)}
 
 請照上面的指示在工作資料夾裡動手完成（建立或修改檔案）。不要做目標以外的事。
 如果資料夾裡已經有做到一半的東西，先看清楚再接著做，不要整個重來。
-${tasks.some((t) => !t.done) ? `這一輪優先處理任務清單裡還沒完成的：\n${tasks.filter((t) => !t.done).slice(0, 8).map((t) => `- ${t.id ? t.id + " " : ""}${t.text}`).join("\n")}\n` : ""}做完後簡短回報（逐項帶案號，例如「A01 完成：…」「A02 還差：…」）：改了哪些檔案、怎麼確認它能用、還有什麼沒做到。`;
+${tasks.some((t) => !t.done) ? `這一輪優先處理任務清單裡還沒完成的：\n${tasks.filter((t) => !t.done).slice(0, 8).map((t) => `- ${t.id ? t.id + " " : ""}${t.text}`).join("\n")}\n` : ""}做完後簡短回報（逐項帶案號，例如「A01 完成：…」「A02 還差：…」）：改了哪些檔案、怎麼確認它能用、還有什麼沒做到。${skillBodies(skillsForTurn(lastFromLead), skillList, false)}`;
 }
 
 function reviewPrompt(lastFromCoder, round) {
@@ -1559,7 +1648,14 @@ async function runTurn(agent, role, prompt, round) {
 
 /** 從規劃/審查/規格書裡拿出任務清單，併進目前的清單 */
 function updateTasks(text, from) {
+  offerSkills(text);
   const found = parseTasks(text);
+  // 審查時重寫清單常會漏掉「（skill：…）」：同一個案號沿用原本標的 skill
+  for (const t of found) {
+    const old = t.id && tasks.find((x) => x.id === t.id);
+    const tags = old && !skillsInText(t.text).length ? skillsInText(old.text) : [];
+    if (tags.length) t.text += uiLang === "en" ? ` (skill: ${tags.join(", ")})` : `（skill：${tags.join("、")}）`;
+  }
   if (!found.length) return;
   addTasks(found, from, parseModules(text));
 }
