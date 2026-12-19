@@ -105,6 +105,7 @@ const r2 = await runCollab(["--no-dashboard", "--lead", "Nobody", "-w", path.joi
 ok(r2.code === 2 && /agent add/.test(r2.out), "沒登記的名字會說怎麼登記");
 const r3 = await runCollab(["--no-dashboard", "--auto-close", "-r", "1", "--agent", "Ghost=this-command-does-not-exist-xyz", "--lead", "Ghost", "--coder", "Ghost", "-w", path.join(tmp, "ws3"), "x"]);
 ok(r3.code !== 0 && /找不到 Ghost 的指令/.test(r3.out), "指令找不到時說清楚是哪位、哪個指令");
+if (!/找不到 Ghost 的指令/.test(r3.out)) console.log(`（結束碼 ${r3.code}）\n` + r3.out.slice(-2500));
 
 // ── 角色：綠色小機器人 ──
 ok(EMBLEM_BOT.includes("emb-bot") && MINI_BOT.includes("mini-bot") && /#3ecf8e/i.test(EMBLEM_BOT), "自訂 AI 有自己的原創像素角色（綠色小機器人）");
