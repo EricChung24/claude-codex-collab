@@ -36,6 +36,7 @@ import { saveAttachment } from "./lib/attach.mjs";
 import { scanTree } from "./lib/filemap.mjs";
 import { MAX_WORKERS, SUBTASK_ASK, copyWorkspace, mergeBack, parseSubtasks, planSlices, releaseAll, subtasksDoc, workerPrompt, workerRoot } from "./lib/workers.mjs";
 import { gitAvailable, initVersions, listVersions, resolveVersion, restoreVersion, saveVersion } from "./lib/versions.mjs";
+import { gitApi, gitSnapshot } from "./lib/gitgraph.mjs";
 import { ensureModules, modulesFileText, modulesRule, nextLetter, parseModules, parseModulesFile, subLabels } from "./lib/modules.mjs";
 import { BUILTIN_SECRET_FILES, SECRET_FILE_EXCEPTIONS, SECRET_RULES_EN, SECRET_RULES_ZH, redact, scanChangedFiles, secretRules } from "./lib/secrets.mjs";
 
@@ -1086,7 +1087,7 @@ const stopWatcher = setInterval(pollControlFiles, 700);
 let dash = null;
 if (!v["no-dashboard"]) {
   const port = Number.parseInt(v.port, 10) || 7788;
-  const handlers = { getState: publicState, onStop: requestStop, onPause: setPause, onNote: (text, to) => addNote(text, to), onAttach: attachFile, getTree: () => scanTree(workspace), onModule: moduleInput, onRestore: restoreInput, getDiff, getPrompt, getReport: reportHtml, getReportPdf: reportPdf, onApproval: decideApproval, onSwitch: decideSwitch, onSwitchBack: requestSwitchBack, getShot, onPm: askPm, onSpec: specInput, onMilestone: milestoneInput, getDoc, onLearn: setLearn, onLang: (l) => { const n = normLang(l); if (!n) return { ok: false, error: L("lang 要是 zh 或 en", "lang must be zh or en") }; uiLang = n; process.env.SOCOLLAB_LANG = n; switchRulesLang(); return saveLang(n); } };
+  const handlers = { getState: publicState, onStop: requestStop, onPause: setPause, onNote: (text, to) => addNote(text, to), onAttach: attachFile, getTree: () => scanTree(workspace), onModule: moduleInput, onRestore: restoreInput, getGit: (q) => gitApi(workspace, q), getDiff, getPrompt, getReport: reportHtml, getReportPdf: reportPdf, onApproval: decideApproval, onSwitch: decideSwitch, onSwitchBack: requestSwitchBack, getShot, onPm: askPm, onSpec: specInput, onMilestone: milestoneInput, getDoc, onLearn: setLearn, onLang: (l) => { const n = normLang(l); if (!n) return { ok: false, error: L("lang 要是 zh 或 en", "lang must be zh or en") }; uiLang = n; process.env.SOCOLLAB_LANG = n; switchRulesLang(); return saveLang(n); } };
   dash = await startDashboard({ port, lan: v.lan, ...handlers });
   if (dash.error) dash = await startDashboard({ port: 0, lan: v.lan, ...handlers });
   if (dash.error) {
@@ -1634,7 +1635,7 @@ function getPrompt(nRaw) {
 
 // 整份報告：一個可以離線打開、也能「重播」的 HTML 檔
 function reportHtml() {
-  return staticSnapshotHtml(buildSnapshot(publicState(), getDiff, getPrompt, getShot, getDoc, () => scanTree(workspace)));
+  return staticSnapshotHtml(buildSnapshot(publicState(), getDiff, getPrompt, getShot, getDoc, () => scanTree(workspace), () => gitSnapshot(workspace)));
 }
 // 正式的結案報告（PDF）：封面、版本紀錄、需求追溯表、測試、資安、風險、簽核
 function reportPdf() {

@@ -4,6 +4,14 @@
 
 What changed in each SoCollab version, newest first. For installing and using it, see the [README](README.en.md).
 
+## v0.22.0
+
+- **Branch graph**: a new "🌿 Branches" button at the top. One commit per row, like VS Code, newest first; the colored lines on the left are branches, the dots are commits, forks and merges are joined by lines, and merge commits are hollow dots. The top row counts the files with uncommitted changes.
+- **Click a row for details**: open it to see the full message, author, time and the files it changed, and click a file name for the line-by-line diff (in the same window as each turn's diff, with a way back to the branch graph). Switch between "Project git" and "SoCollab versions"; if the folder isn't a git project or the computer has no git, it says so.
+- **Read-only**: the branch graph only runs git commands that look. It never switches branches, commits or pushes, and doesn't update git's index file; it lists up to the newest 300 commits. Saved reports (the HTML replay and the demo pages) include it, so it works offline too.
+- **Labels are now pills and bullets**: branch names are bullet-shaped (pointed on the right), tags and HEAD are pills; modules and "wave 2" are bullets too, and roles, statuses, case IDs and the other labels are all pills.
+- New dashboard screenshots in the READMEs (Chinese screens in the Chinese README, English in the English one); the intro page and READMEs explain the branch graph, and the demo page has a small git project to click through.
+
 ## v0.21.0
 
 - **A dashboard that's easier to read**: the status bar, the two AI cards and each turn now show at a glance who is working, how far along it is and whether you're needed. AI cards keep only who it is and what it's doing now; the line repeating the role tag, the usual-account line and "Read the rules" once work has started are tucked away (another account still shows when used).

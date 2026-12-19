@@ -282,6 +282,7 @@ At most 3 rounds of "build → review" (change it with `--rounds`). To swap role
 - **Learning mode**: switch on 📚 Learning mode on the launcher or in the PM chat. After each turn the PM explains in plain words what changed and why, and teaches one idea. It uses some extra quota and can be switched off any time.
 - **Browser dashboard**: see live who is working, how far along it is and whether you're needed. Every turn's output, the lines it changed and the split table are there.
 - **Version control**: every turn that changes files saves a version point; press "🕘 Versions" to see what each version changed and roll back when needed (the current state is saved first, so you can undo it). Stored in the project's own `.collab`; your git is never touched and nothing is pushed.
+- **Branch graph**: press "🌿 Branches" to see one commit per row, like VS Code, with colored lines for branches and merges and small labels for branch names, tags and HEAD. Click a row to see the files it changed and the line-by-line diff. Switch between the project's own git and SoCollab version points. It's read-only: no branch switches, commits or pushes.
 - **Records survive updates**: each project's chats, case IDs, split logs, reports and version points live in its own `.collab`, so `git pull` on SoCollab doesn't touch them; an old project opened by a new version is backed up first, then converted.
 - **Stop, cool down, interject**: the red button stops at once; cool-down makes the AIs put their work down and wait for you; you can add an instruction mid-run.
 - **Comment right on the diff**: open what changed in a file, click any line and write a comment, then send several at once to the next turn; the AI knows which file and line you mean.
@@ -722,6 +723,18 @@ Each time an AI finishes a turn that changed files, SoCollab saves the work fold
   `3` is the number in the list (a version's short code works too). Then continue with `--resume`, and the AI is told about the rollback too.
 
 Version points live in that project's own `.collab\history.git` and **never touch your own git**: no changes to your branches, no remotes added, nothing pushed online. Only files in the work folder are saved; `.collab`, `.git` and `node_modules` are left out. It needs git on the computer (`node collab.mjs doctor` checks); without git everything still runs, just without version points. Add `--no-versions` if you don't want them.
+
+### Branch graph: commits and branches, like VS Code
+
+Press "🌿 Branches" at the top. One commit per row, newest first:
+
+- The colored lines on the left are branches and the dots are commits; forks and merges are joined by lines, and a hollow dot is a merge commit.
+- The small labels before the message: bullet-shaped (pointed on the right) for branch names, pill-shaped for tags, and a filled `HEAD` for where you are now.
+- Click a row to open it: the full message, author, time and the files it changed; click a file name for the line-by-line diff (merge commits are compared with their first parent).
+- "Uncommitted changes" at the top counts the files in the work folder that aren't committed yet.
+- Switch between "Project git" and "SoCollab versions" at the top. If the folder isn't a git project yet, the branch graph says so, and you can look at the version points instead.
+
+The branch graph is **read-only**: it only runs commands that look, like `git log` and `git show`. It never switches branches, commits or pushes, and doesn't even update git's index file. It lists up to the newest 300 commits.
 
 ### Do records survive a SoCollab update?
 
