@@ -236,11 +236,25 @@ This makes a `socollab` folder in your user folder (`~/socollab` on a Mac, `C:\U
 
 3. Start it again: `node collab.mjs ui` (on Windows you can also double-click `start-collab.cmd`). Close the old launcher or dashboard tabs in your browser and use the newly opened one.
 
-Updating doesn't touch your things: accounts and settings live in `~/.claude-codex-collab`, and workspaces (`workspace`, `workspace-2`…) and each project's records (`.collab`) aren't tracked by git. See "[Do records survive a SoCollab update?](#do-records-survive-a-socollab-update)" below for details. To see which version you have, run `git log -1 --oneline` or check [CHANGELOG.en.md](CHANGELOG.en.md).
+Updating doesn't touch your things: accounts, sign-in method, the launcher's last choices, the models you picked and the templates you saved all live in `.claude-codex-collab` in your home folder (on Windows, `C:\Users\you\.claude-codex-collab`), not in the `socollab` folder; workspaces (`workspace`, `workspace-2`…) and each project's records (`.collab`) aren't tracked by git either. Run `node collab.mjs where` to see where each one is. See "[Do accounts and settings survive an update?](#do-accounts-and-settings-survive-an-update)" and "[Do records survive a SoCollab update?](#do-records-survive-a-socollab-update)" below. To see which version you have, run `git log -1 --oneline` or check [CHANGELOG.en.md](CHANGELOG.en.md).
+
+**Updating from a version before v0.22.0**
+
+Old versions wrote the templates you saved into `templates.json` inside the `socollab` folder, so `git pull` may stop. Do these steps once; later versions won't do this again:
+
+```powershell
+cd $HOME\socollab
+git stash            # set aside what the old version wrote into templates.json and models.json
+git pull
+git stash pop        # put it back
+node collab.mjs ui   # open it once: you'll see "Moved what the old version saved … to …\.claude-codex-collab"
+```
+
+After that, your last choices, chosen models and accounts are all there. To tidy the `socollab` folder later, run `git checkout -- templates.json models.json` (your templates have already moved to the settings folder). If you used another computer or another folder before, run `node collab.mjs account import <old folder>` to bring the old settings over; anything already here is left alone.
 
 **If the update shows an error**
 
-- **`Your local changes to the following files would be overwritten by merge`**: you changed one of SoCollab's own files (for example `templates.json`).
+- **`Your local changes to the following files would be overwritten by merge`**: you changed one of SoCollab's own files (for example `templates.json`, which old versions wrote to when you saved a template). The easiest fix is "Updating from a version before v0.22.0" above; or pick one:
   - To keep your changes: run `git stash`, `git pull`, then `git stash pop`. If the last step reports a conflict, open the files it lists, keep the part you want and delete the `<<<<<<<`, `=======` and `>>>>>>>` lines.
   - To drop your changes: run `git reset --hard origin/main`, then `git pull`. This only discards your edits to SoCollab's files; your workspaces aren't affected.
 - **`fatal: not a git repository`**: you downloaded the ZIP, so `git pull` can't work. Pick one:
@@ -283,6 +297,8 @@ At most 3 rounds of "build → review" (change it with `--rounds`). To swap role
 - **Browser dashboard**: see live who is working, how far along it is and whether you're needed. Every turn's output, the lines it changed and the split table are there.
 - **Version control**: every turn that changes files saves a version point; press "🕘 Versions" to see what each version changed and roll back when needed (the current state is saved first, so you can undo it). Stored in the project's own `.collab`; your git is never touched and nothing is pushed.
 - **Branch graph**: press "🌿 Branches" to see one commit per row, like VS Code, with colored lines for branches and merges and small labels for branch names, tags and HEAD. Click a row to see the files it changed and the line-by-line diff. Switch between the project's own git and SoCollab version points. It's read-only: no branch switches, commits or pushes.
+- **No setting up again after an update**: accounts, the launcher's choices, picked models, saved templates and the launcher's access code live in `.claude-codex-collab` in your home folder, so `git pull` or a new ZIP never loses them; templates and models old versions kept in the program folder move over the first time you open it. `node collab.mjs where` shows where they are.
+- **API key mode (optional)**: if you have no plan and only an API key, one AI can use the key instead. The key goes into your computer's own safe, the screen only shows its last 4 characters, and a usage limit stops the run when reached.
 - **Records survive updates**: each project's chats, case IDs, split logs, reports and version points live in its own `.collab`, so `git pull` on SoCollab doesn't touch them; an old project opened by a new version is backed up first, then converted.
 - **Stop, cool down, interject**: the red button stops at once; cool-down makes the AIs put their work down and wait for you; you can add an instruction mid-run.
 - **Comment right on the diff**: open what changed in a file, click any line and write a comment, then send several at once to the next turn; the AI knows which file and line you mean.
@@ -309,7 +325,7 @@ A few designs that matter:
 - **Interjecting and pausing**: want to add something halfway ("make the title blue")? Type it in the dashboard and the next turn will get it. Want to look before continuing? Press "Pause" and it stops after the current turn finishes.
 - **Operation receipts**: every turn's start and finish is recorded in `.collab\journal.jsonl` (start time, end time, exit code, changed files). Crashes, closed windows and stops don't lose it. Next time, `--resume` first tells you where it stopped, then continues after the last completed turn without redoing finished work.
 
-It uses your own plans' quota: Claude uses the Claude account you signed in with (Pro/Max) and Codex uses the ChatGPT account you signed in with. **No API key is needed.** The program removes `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and `CODEX_API_KEY` from the child processes so you don't accidentally switch to pay-per-use billing. Please use it only for your own work.
+It uses your own plans' quota: Claude uses the Claude account you signed in with (Pro/Max) and Codex uses the ChatGPT account you signed in with. **No API key is needed.** The program removes `ANTHROPIC_API_KEY`, `OPENAI_API_KEY` and `CODEX_API_KEY` from the child processes so you don't accidentally switch to pay-per-use billing; if you really want an API key, see "[API key mode](#api-key-mode-optional-billed-by-usage)". Please use it only for your own work.
 
 Want to see the dashboard first? Open `dashboard-preview.html` from this folder in a browser. It's the recording of a demo run (round 2, Codex building, one interjection delivered and one queued, with past runs from this folder listed below). Buttons in the snapshot don't do anything.
 
@@ -748,6 +764,47 @@ What would lose records, so please avoid it:
 - **Deleting the whole `socollab` folder and replacing it with a newly downloaded ZIP**: the default work folders (`workspace`, `workspace-2`…) are inside `socollab` and go with it. Move them out first, or keep work folders outside `socollab` with `-w` (for example `-w $HOME\projects\todo-app`).
 - **Running `git clean -fdx` inside `socollab`**: it deletes everything git doesn't track, work folders included. `git pull` is all an update needs.
 - **Deleting a project's `.collab` folder by hand**: that project's records and version points are gone.
+
+### Do accounts and settings survive an update?
+
+Yes. SoCollab keeps your things in `.claude-codex-collab` in your home folder, not in the `socollab` program folder, so `git pull`, a new ZIP or downloading the whole `socollab` folder again never makes you set things up again:
+
+| What | Where (`~` is your user folder) |
+| --- | --- |
+| Accounts (each one's own sign-in) and which one is in use | `~/.claude-codex-collab/accounts/` |
+| The launcher's last choices (lead, rounds, sub-agents, permissions, sign-in method…) | `~/.claude-codex-collab/launcher-prefs.json` |
+| Models picked for each workspace | `~/.claude-codex-collab/workspace-prefs.json` |
+| Models you added | `~/.claude-codex-collab/models.json` (same format as `models.json` in the SoCollab folder; list only what you add) |
+| Templates you saved | `~/.claude-codex-collab/templates.json` |
+| The launcher's access code | `~/.claude-codex-collab/launcher-token.json` (old tabs keep working after a restart; for a new one: `node collab.mjs ui --new-token`) |
+| API keys | Not here: they go into your computer's own safe, and only the last 4 characters are noted here (see "API key mode" below) |
+
+`node collab.mjs where` lists the real locations on your computer and ticks the ones that exist. Claude, Codex and Gemini keep their usual sign-ins themselves (`~/.claude`, `~/.codex`, `~/.gemini`), also outside the `socollab` folder.
+
+- If the model you picked last time isn't in the new version's list, the menu gets an extra "(used last time)" item and stays selected, instead of switching to typing it in.
+- Moving computers or restoring a backup: `node collab.mjs account import <folder>`. The folder can be an old `.claude-codex-collab`, its `accounts`, or an old `socollab` folder. It only adds what's missing; accounts and files you already have are never overwritten. On a Mac, accounts moved from another computer may need one more sign-in (Mac keeps sign-ins in the Keychain).
+- Don't put `.claude-codex-collab` into a git project or send it to anyone; `.gitignore` blocks it and key files too.
+
+### API key mode (optional, billed by usage)
+
+By default every AI uses the plan account you signed in with (Claude Pro/Max, ChatGPT, Google AI), and SoCollab removes keys such as `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` from the AIs so you don't switch to pay-per-use by accident. If you have no plan and only an API key, you can turn on API key mode yourself:
+
+- **In the launcher**: each AI in the "Accounts" section has a "Sign-in method". Pick "Use an API key", paste the key and press "Save". The box hides what you type, and after saving the page only shows the last 4 characters.
+- **With commands**:
+
+  ```powershell
+  node collab.mjs account key set claude      # paste the key (hidden); it goes into your computer's safe
+  node collab.mjs account key                 # see whether each AI uses its plan or a key
+  node collab.mjs account key plan claude     # back to the plan account (the key stays saved)
+  node collab.mjs account key remove claude   # delete the key
+  node collab.mjs --api-key claude --budget-tokens 300000 "goal"   # use the key just this once, up to 300,000 tokens
+  ```
+
+Where keys are kept: on Windows, Windows' own encryption (DPAPI, the same protection Credential Manager uses; only your Windows account can open it), on a Mac the Keychain, and on Linux the system keyring if `secret-tool` is installed, otherwise a local encrypted file only your account can read. The key only goes into the environment of the program that runs that AI. It is never written to the project, `.collab`, logs, reports or PDFs, and never put into the AI's work order; if an AI prints the key, the screen and logs show "[API key …last4]" instead.
+
+With an API key: before work starts the terminal says this run is billed by usage; the default usage limit is 1,000,000 tokens (change it in the launcher or with `--budget-tokens`, 0 = no limit), and SoCollab stops when it's reached. The top of the dashboard shows the tokens used; hover for each AI's usage (Claude also includes the cost it reports).
+
+Good to know: the Windows and Mac safes use tools built into the system. They were tested on Linux with fake keys, not yet on a real Windows PC or Mac.
 
 ### The rules file
 

@@ -4,3 +4,9 @@ demo-workspace/
 *.zip
 .collab/
 workspace-*/
+# 你的設定和金鑰放在家目錄的 .claude-codex-collab；萬一被複製進來也不要推上去
+.claude-codex-collab/
+*.dpapi
+*.enc
+launcher-token.json
+auth.json
