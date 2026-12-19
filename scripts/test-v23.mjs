@@ -33,7 +33,8 @@ const { usageOf, runClaude } = await import("../lib/agents.mjs");
 
 // ── 1. 設定資料夾在程式資料夾外面 ──
 ok(home.settingsHome() === HOME, "設定資料夾跟著 COLLAB_ACCOUNTS_DIR（測試用）");
-ok(path.relative(ROOT, path.join(os.homedir(), ".claude-codex-collab")).startsWith(".."), "預設的設定資料夾不在 SoCollab 程式資料夾裡");
+const relHome = path.relative(ROOT, path.join(os.homedir(), ".claude-codex-collab"));
+ok(relHome.startsWith("..") || path.isAbsolute(relHome), "預設的設定資料夾不在 SoCollab 程式資料夾裡（Windows 上可能在另一個磁碟）");
 for (const f of ["lib/custom-agents.mjs", "lib/folders.mjs", "lib/i18n.mjs", "lib/models.mjs"]) {
   ok(!readFileSync(path.join(ROOT, f), "utf8").includes('".claude-codex-collab")'), `${f} 改用同一個 settingsHome（不再各寫一份）`);
 }
