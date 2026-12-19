@@ -4,6 +4,14 @@
 
 What changed in each SoCollab version, newest first. For installing and using it, see the [README](README.en.md).
 
+## v0.20.0
+
+- **Version control: a version point after every turn**: each time an AI finishes a turn that changed files, the work folder is saved as a version (plus a "Before the AIs started" starting point). The "🕘 Versions" button at the top of the dashboard lists every version, when it was saved and which files it changed; click a file to see the line-by-line diff. Versions live in each project's own `.collab/history.git`; your own git, branches and remotes are never touched, and nothing is pushed online.
+- **Roll back to a version**: while the task is running, press Cool down so no AI is working, then press "↩ Roll back to this" in "🕘 Versions". The current state is saved as a version first, so a wrong rollback can be undone, and the next AI is told to look at the files as they are now before carrying on. After the task ends you can list versions with `node collab.mjs history -w <folder>` and roll back with `node collab.mjs history restore <number> -w <folder>`.
+- **Project records stay after you update SoCollab**: records live in each project folder's `.collab/` (chats, case IDs, sub-agent logs, reports, version points), and `git pull` doesn't touch them. When the new version opens an old project, it first backs up the old records to `.collab/backups/`, then writes the new format (`.collab/FORMAT.json`); no old line is changed, new ones are only added. Older projects without modules get modules from their case ID letters when you continue them.
+- The health check (`node collab.mjs doctor`) now checks git: without git everything still runs, just without version points. You can also turn version points off with `--no-versions`.
+- The README has a new section on whether records survive an update: where they live, what would delete them (such as replacing the whole folder with a new ZIP, or `git clean -fdx`) and how to avoid that.
+
 ## v0.19.2
 
 - In a planning or review turn's reply, the split plan for sub-agents used to show as one long line of code. It's now a table: what each part does, its module, role, case IDs, which parts it waits for and the files it owns. The AI's original text is folded under the table; if it can't be read, it's shown as written.

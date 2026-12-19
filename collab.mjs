@@ -10,7 +10,7 @@
 
 import { createHash, randomBytes } from "node:crypto";
 import { spawn } from "node:child_process";
-import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { parseArgs } from "node:util";
@@ -35,8 +35,17 @@ import { fmtDateTime } from "./lib/lang.mjs";
 import { saveAttachment } from "./lib/attach.mjs";
 import { scanTree } from "./lib/filemap.mjs";
 import { MAX_WORKERS, SUBTASK_ASK, copyWorkspace, mergeBack, parseSubtasks, planSlices, releaseAll, subtasksDoc, workerPrompt, workerRoot } from "./lib/workers.mjs";
+import { gitAvailable, initVersions, listVersions, resolveVersion, restoreVersion, saveVersion } from "./lib/versions.mjs";
 import { ensureModules, modulesFileText, modulesRule, nextLetter, parseModules, parseModulesFile, subLabels } from "./lib/modules.mjs";
 import { BUILTIN_SECRET_FILES, SECRET_FILE_EXCEPTIONS, SECRET_RULES_EN, SECRET_RULES_ZH, redact, scanChangedFiles, secretRules } from "./lib/secrets.mjs";
+
+const PKG_VERSION = (() => {
+  try {
+    return JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")).version;
+  } catch {
+    return "unknown";
+  }
+})();
 
 const HELP = `
 用法：
@@ -47,6 +56,7 @@ const HELP = `
   node collab.mjs account                     看有哪些帳號、各自登入了誰（換帳號請看下面）
   node collab.mjs agent add "名字=指令"        登記一位自訂 AI（例如 OpenCode=opencode run），之後 --lead／--coder 寫它的名字
   node collab.mjs agent                       看登記了哪些自訂 AI；agent remove <名字> 拿掉
+  node collab.mjs history -w <資料夾>          看這個專案存了哪些版本點；history restore <版本> 退回到那一版
 
 選項：
   --workspace, -w <資料夾>   兩位 AI 一起工作的資料夾（預設 .\\workspace，不存在會自動建立）
@@ -88,6 +98,7 @@ const HELP = `
                              已結案的任務：--resume 加上新的需求，就會重新打開接著做
   --port <數字>              儀表板的連接埠（預設 7788）
   --no-dashboard             不開儀表板
+  --no-versions              不存版本點（預設每一棒做完都在 .collab/history.git 存一版，可以比較、退回）
   --no-open                  不自動打開瀏覽器
   --lan                      讓同一個 Wi-Fi 的手機也能看儀表板（有風險，請看 README）
   --help, -h                 顯示說明
@@ -125,6 +136,7 @@ Usage:
   node collab.mjs account                     List accounts and who is signed in to each (see below to switch)
   node collab.mjs agent add "name=command"    Register a custom AI (e.g. OpenCode=opencode run), then use its name with --lead / --coder
   node collab.mjs agent                       List custom AIs; agent remove <name> removes one
+  node collab.mjs history -w <folder>          List this project's version points; history restore <version> rolls back to one
 
 Options:
   --workspace, -w <folder>   The folder the AIs work in (default .\\workspace; created if missing)
@@ -166,6 +178,7 @@ Options:
                              A closed task: --resume plus a new requirement reopens it
   --port <number>            Dashboard port (default 7788)
   --no-dashboard             Don't open the dashboard
+  --no-versions              Don't save version points (by default every turn saves one in .collab/history.git to compare or roll back)
   --no-open                  Don't open the browser automatically
   --lan                      Let phones on the same Wi-Fi see the dashboard (risky; see the README)
   --help, -h                 Show this help
@@ -234,6 +247,7 @@ try {
       learn: { type: "boolean", default: false },
       port: { type: "string", default: "7788" },
       "no-dashboard": { type: "boolean", default: false },
+      "no-versions": { type: "boolean", default: false },
       "no-open": { type: "boolean", default: false },
       lan: { type: "boolean", default: false },
       mock: { type: "boolean", default: false },
@@ -299,6 +313,12 @@ if (positionals[0] === "account") {
     bins: { claude: binFor("claude"), codex: binFor("codex"), gemini: binFor("gemini") },
     color: (code, text) => (colorOn ? `${code}${text}\x1b[0m` : text),
   }));
+}
+
+// 版本點：node collab.mjs history [-w 資料夾]、node collab.mjs history restore <版本> -w 資料夾
+if (positionals[0] === "history") {
+  const { runHistoryCli } = await import("./lib/history-cli.mjs");
+  process.exit(runHistoryCli(positionals.slice(1), { workspace: path.resolve(v.workspace), lang: uiLang }));
 }
 
 // 健檢：node collab.mjs doctor
@@ -530,6 +550,57 @@ const stopFile = path.join(collabDir, "STOP");
 const noteFile = path.join(collabDir, "NOTE.txt");
 const pauseFile = path.join(collabDir, "PAUSE");
 const journal = new Journal(collabDir);
+
+// ── 紀錄的格式：SoCollab 升級後舊紀錄照樣能用；格式變了先把舊收據備份一份，不覆蓋 ──
+const RECORD_FORMAT = 2; // 2 = 有模組、子代理標籤、版本點（v0.20）
+const formatFile = path.join(collabDir, "FORMAT.json");
+{
+  let old = null;
+  try {
+    old = JSON.parse(readFileSync(formatFile, "utf8"));
+  } catch {}
+  const hadJournal = existsSync(journal.file);
+  if (hadJournal && (!old || old.format < RECORD_FORMAT)) {
+    try {
+      const bk = path.join(collabDir, "backups");
+      mkdirSync(bk, { recursive: true });
+      cpSync(journal.file, path.join(bk, `journal-before-format-${RECORD_FORMAT}-${new Date().toISOString().slice(0, 10)}.jsonl`));
+    } catch {}
+  }
+  if (!old || old.format < RECORD_FORMAT || old.socollab !== PKG_VERSION) {
+    try {
+      writeFileSync(formatFile, JSON.stringify({ format: Math.max(RECORD_FORMAT, old?.format ?? 0), socollab: PKG_VERSION, firstSocollab: old?.firstSocollab ?? old?.socollab ?? (hadJournal ? "older" : PKG_VERSION), updatedAt: new Date().toISOString() }, null, 2) + "\n", "utf8");
+    } catch {}
+  }
+}
+
+// ── 版本點：每一棒做完自動存一版（.collab/history.git，只在這台電腦，不碰你自己的 .git） ──
+const versionsOn = v["no-versions"] ? false : initVersions(workspace).ok;
+const versions = []; // { sha, short, at, kind, n, label, files, count }
+try {
+  for (const line of readFileSync(journal.file, "utf8").split("\n")) {
+    if (!line.includes('"type":"version"')) continue;
+    try {
+      const e = JSON.parse(line);
+      if (e.type === "version" && e.sha) versions.push({ sha: e.sha, short: e.short, at: e.at, kind: e.kind, n: e.n, label: e.label, files: e.files, count: e.count });
+    } catch {}
+  }
+} catch {}
+function recordVersion(kind, n, label, opts = {}) {
+  if (!versionsOn) return null;
+  let v1 = null;
+  try {
+    v1 = saveVersion(workspace, label, opts);
+  } catch {
+    v1 = null;
+  }
+  if (!v1) return null;
+  const item = { sha: v1.sha, short: v1.short, at: new Date().toISOString(), kind, n: n ?? undefined, label, files: v1.files, count: v1.count };
+  versions.push(item);
+  if (versions.length > 400) versions.splice(0, versions.length - 400);
+  journal.write({ type: "version", runId, ...item });
+  return item;
+}
 
 const DEFAULT_RULES_ZH = `# 協作規則（兩位 AI 上工前都要讀）
 
@@ -829,6 +900,8 @@ const publicState = () => ({
   ops: ops.slice(-500),
   tasks,
   modules,
+  versions: versions.slice(-150),
+  versionsOn,
   pm: { name: pmName ?? lead?.name ?? leadName, busy: pmBusy, chat: pmChat.slice(-80) },
   spec: specState,
   milestone: milestoneInfo,
@@ -1013,7 +1086,7 @@ const stopWatcher = setInterval(pollControlFiles, 700);
 let dash = null;
 if (!v["no-dashboard"]) {
   const port = Number.parseInt(v.port, 10) || 7788;
-  const handlers = { getState: publicState, onStop: requestStop, onPause: setPause, onNote: (text, to) => addNote(text, to), onAttach: attachFile, getTree: () => scanTree(workspace), onModule: moduleInput, getDiff, getPrompt, getReport: reportHtml, getReportPdf: reportPdf, onApproval: decideApproval, onSwitch: decideSwitch, onSwitchBack: requestSwitchBack, getShot, onPm: askPm, onSpec: specInput, onMilestone: milestoneInput, getDoc, onLearn: setLearn, onLang: (l) => { const n = normLang(l); if (!n) return { ok: false, error: L("lang 要是 zh 或 en", "lang must be zh or en") }; uiLang = n; process.env.SOCOLLAB_LANG = n; switchRulesLang(); return saveLang(n); } };
+  const handlers = { getState: publicState, onStop: requestStop, onPause: setPause, onNote: (text, to) => addNote(text, to), onAttach: attachFile, getTree: () => scanTree(workspace), onModule: moduleInput, onRestore: restoreInput, getDiff, getPrompt, getReport: reportHtml, getReportPdf: reportPdf, onApproval: decideApproval, onSwitch: decideSwitch, onSwitchBack: requestSwitchBack, getShot, onPm: askPm, onSpec: specInput, onMilestone: milestoneInput, getDoc, onLearn: setLearn, onLang: (l) => { const n = normLang(l); if (!n) return { ok: false, error: L("lang 要是 zh 或 en", "lang must be zh or en") }; uiLang = n; process.env.SOCOLLAB_LANG = n; switchRulesLang(); return saveLang(n); } };
   dash = await startDashboard({ port, lan: v.lan, ...handlers });
   if (dash.error) dash = await startDashboard({ port: 0, lan: v.lan, ...handlers });
   if (dash.error) {
@@ -1355,6 +1428,12 @@ async function runTurn(agent, role, prompt, round) {
     }
   }
 
+  // 版本點：這一棒有改檔案就存一版（受保護檔案被還原的話，存的是還原後的樣子）
+  if (changedCount) {
+    const ver = recordVersion("turn", n, L(`第 ${n} 棒 · ${agent.name} ${ROLE_LABEL[role]}${res.ok ? "" : res.stopped ? "（已停止）" : "（沒做完）"}`, `Turn ${n} · ${agent.name} ${ROLE_LABEL[role]}${res.ok ? "" : res.stopped ? " (stopped)" : " (unfinished)"}`));
+    if (ver) dt.version = ver.short;
+  }
+
   if (res.redirected) {
     const tail = dt.lines.slice(-25).map((l) => l.text).join("\n");
     pendingResume = { n, agent: agent.name, role, partial: clip(tail, 2500), changes: describeChanges(changes), redirected: true };
@@ -1434,6 +1513,29 @@ function setModules(list, from) {
   console.log(c("\x1b[2m", L(`（模組更新了：${modules.map((m) => `${m.letter} ${m.name}`).join("、")}）`, `(Modules updated: ${modules.map((m) => `${m.letter} ${m.name}`).join(", ")})`)));
   dash?.notify?.();
   return true;
+}
+/** 控制台的「退回到這一版」：只有沒有 AI 在動手的時候可以（暫停、等你決定、結案前） */
+function restoreInput(sha) {
+  if (!versionsOn) return { ok: false, error: L("這台電腦沒有 git，沒有版本點", "No version points: git isn't installed") };
+  if (currentTurn) return { ok: false, error: L("AI 正在動手，先按「冷卻」讓它停下來，再退回", "An AI is working; press Cool down first, then roll back") };
+  const full = resolveVersion(workspace, String(sha ?? "").toLowerCase());
+  const item = versions.find((x) => x.sha === full);
+  if (!full || !item) return { ok: false, error: L("找不到這一版", "That version wasn't found") };
+  const name = item.label || item.short;
+  const r = restoreVersion(workspace, full, { backupMessage: L("退回前的備份", "Backup before rolling back"), message: L(`退回到：${name}`, `Rolled back to: ${name}`) });
+  if (!r.ok) return { ok: false, error: L(`退回失敗：${r.error}`, `Couldn't roll back: ${r.error}`) };
+  for (const [kind, v1, label] of [["backup", r.backup, L("退回前的備份", "Backup before rolling back")], ["restore", r.version, L(`退回到：${name}`, `Rolled back to: ${name}`)]]) {
+    if (!v1) continue;
+    const it = { sha: v1.sha, short: v1.short, at: new Date().toISOString(), kind, label, files: v1.files, count: v1.count };
+    versions.push(it);
+    journal.write({ type: "version", runId, ...it });
+  }
+  journal.write({ type: "restore", runId, to: full, label: name, removed: r.removed, restored: r.restored });
+  appendFileSync(logMd, L(`\n> 使用者把工作資料夾退回到「${name}」（改回 ${r.restored.length} 個檔案、刪掉 ${r.removed.length} 個）\n`, `\n> The user rolled the work folder back to "${name}" (${r.restored.length} files restored, ${r.removed.length} removed)\n`), "utf8");
+  console.log(c("\x1b[32m", L(`↩ 退回到「${name}」：改回 ${r.restored.length} 個檔案、刪掉 ${r.removed.length} 個（退回前的樣子也存了一版）`, `↩ Rolled back to "${name}": ${r.restored.length} files restored, ${r.removed.length} removed (the state before was saved too)`)));
+  addNote(L(`（自動通知）使用者把工作資料夾退回到「${name}」那一版了。請先看現在的檔案，再接著做。`, `(Automatic notice) The user rolled the work folder back to the version "${name}". Look at the files as they are now before carrying on.`), "next", L("系統", "system"));
+  dash?.notify?.();
+  return { ok: true, restored: r.restored.length, removed: r.removed.length };
 }
 /** 控制台的「改名／＋ 模組」：letter 空白就加一個新的 */
 function moduleInput(letter, name) {
@@ -2397,6 +2499,13 @@ async function runWorkers(agent, prompt, subsIn, dt, say, logFile, round, signal
 // ─────────────────────────────────────────────────────────
 // 主流程：讀規則 → 規劃 → (實作 → 審查) × N
 // ─────────────────────────────────────────────────────────
+// 版本點的起點：還沒存過就先把現在的資料夾存一版（之後隨時能退回「AI 動手前」）
+if (versionsOn && !versions.length) recordVersion("start", 0, L("AI 動手前（起點）", "Before the AIs started"), { force: true });
+else if (versionsOn) recordVersion("start", 0, L("接著做之前（資料夾現況）", "Before continuing (folder as it was)"));
+if (!versionsOn && !v["no-versions"]) console.log(c(DIM, L("（這台電腦沒有 git，所以不存版本點；裝好 git 下次就會自動存）", "(Git isn't installed, so no version points are saved; install git and they start next time)")));
+// 舊的紀錄（v0.19 以前）沒有模組：照案號的字母補上
+if (!modules.length && tasks.some((t) => t.id)) modules = ensureModules([], tasks, [], uiLang === "en");
+
 if (pendingApproval) {
   console.log(c("\x1b[33m", "上次停下來時，有受保護的檔案還沒決定要不要保留，先處理這件事。"));
   const { at, ...req } = pendingApproval;
