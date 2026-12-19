@@ -4,6 +4,14 @@
 
 What changed in each SoCollab version, newest first. For installing and using it, see the [README](README.en.md).
 
+## v0.27.0
+
+- **Redesigned colors**: the pages used to pick their own background, button and tag colors, and they didn't go together. The launcher, dashboard, intro page and PDF report now share one palette (`lib/tokens.mjs`): the indigo from the logo as the main color, a few layers of neutral color for backgrounds and cards, and one color each for success, warning, danger and info. Cards are flat with thin borders; the glow and frosted glass are gone.
+- **Dark, light or system**: switch at the top right (on the dashboard it's under "⋯ More"), and your choice is remembered; by default it follows your computer. The demo embedded in the intro page and other tabs of the same site switch too. Light mode uses the dark version of the logo, and dark mode the light one.
+- **Buttons in only three styles**: primary (solid indigo, such as "Start" and "Send"), secondary (gray with a thin border, such as "Cool down" and "Restart") and ghost (text only, such as the toolbar); the emergency stop is solid red.
+- **Tags, modules and branch lines share one set of 8 colors**, each readable on both dark and light backgrounds; the PDF uses a print version of the same colors.
+- **Contrast, and no more stray colors**: every text color passes WCAG AA on both the dark and light backgrounds (`node scripts/test-colors.mjs` checks it); the code can no longer hard-code a color and must take it from the palette, and this check runs for every release. The pixel characters (octopus, cloud, star, robot) keep their colors; a character that's waiting is only slightly muted.
+
 ## v0.26.0
 
 - **Sub-agents stop waiting on each other (pipeline, off by default)**: parts used to run in waves, and wave 2 waited for *all* of wave 1, even when it only needed one part. Pick "Pipeline" under "Sub-agent scheduling" on the launcher or add `--pipeline`: each part waits only for the parts it needs and starts as soon as they're done; each part is merged back as soon as it finishes.
