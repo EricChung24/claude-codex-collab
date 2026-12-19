@@ -4,6 +4,10 @@
 
 What changed in each SoCollab version, newest first. For installing and using it, see the [README](README.en.md).
 
+## v0.19.2
+
+- In a planning or review turn's reply, the split plan for sub-agents used to show as one long line of code. It's now a table: what each part does, its module, role, case IDs, which parts it waits for and the files it owns. The AI's original text is folded under the table; if it can't be read, it's shown as written.
+
 ## v0.19.1
 
 - Fixed a wrong role guess: an English title like "Show today's date" was taken as "docs" (because "Show today" hides "how to"). Role guessing now only counts how-to, form, auth and unit as whole words.

@@ -14,6 +14,7 @@ import { LABELS_CSS, LABELS_JS } from "../lib/labels.mjs";
 import { FILEMAP_JS } from "../lib/filemap.mjs";
 import { ICON_SVG } from "../lib/icons.mjs";
 import { makeTr } from "../lib/i18n.mjs";
+import { renderMarkdown } from "../lib/mdview.mjs";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 let failed = 0;
@@ -107,6 +108,11 @@ const res2 = mergeBack(main, [{ i: 3, ok: true, dir: w3, files: ["c.js"] }], sna
 ok(res2.outside.length === 1 && res2.outside[0].path === "extra.md", "改了沒說要負責的檔案：照樣放回，但記成超出範圍");
 const doc = subtasksDoc({ n: 4, at: "now", workers: [{ i: 1, mod: "A", modName: "畫面", roleName: "前端", ids: ["A01"], agent: "Codex", wave: 1, put: ["index.html"], status: "ok" }, { i: 2, mod: "B", modName: "測試", roleName: "測試", ids: ["B01"], agent: "Claude", wave: 2, deps: [1], put: [], outside: ["x.md"], status: "skipped" }], merged: { conflicts: [] }, en: false });
 ok(/\| 1 \| A 畫面 \| 前端 \| A01 \| Codex \| 1 \| index.html \| 完成 \|/.test(doc) && /2 · #1/.test(doc) && /跳過/.test(doc) && /超出負責範圍/.test(doc), "分工紀錄有模組、角色、案號、誰、第幾批、等誰、結果");
+
+// ── AI 回覆裡的分工計畫排成表格，不是一長串程式碼 ──
+const planHtml = renderMarkdown("給實作者的指示：\n```subtasks\n" + JSON.stringify([{ title: "A01 首頁", module: "A", role: "前端", ids: ["A01"], deps: [], files: ["index.html"] }, { title: "B01 測試", module: "B", role: "測試", ids: ["B01"], deps: [1], files: ["t.js"] }]) + "\n```", { wrap: false });
+ok(planHtml.includes('class="md-subtasks"') && planHtml.includes("<td>#1</td>") && planHtml.includes("<code>index.html</code>") && planHtml.includes("分工計畫的原始文字"), "分工計畫排成表格（模組、角色、案號、等誰、檔案），原文收在下面");
+ok(renderMarkdown("```subtasks\n不是 JSON\n```", { wrap: false }).includes('data-lang="subtasks"'), "分工計畫寫壞了就照原樣顯示");
 
 // ── 網頁：標籤和篩選的程式碼放得進去 ──
 ok(!/[`]|\$\{/.test(LABELS_JS) && !/[`]|\$\{/.test(LABELS_CSS), "標籤的網頁程式碼沒有反引號和 ${（放得進網頁）");
